@@ -1,0 +1,38 @@
+version: '3.8'
+
+services:
+  # バックエンド（FastAPI）
+  backend:
+    build: ./backend
+    container_name: bulk-download-backend
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/app
+      - ./firebase-adminsdk.json:/app/firebase-adminsdk.json
+    environment:
+      - FIREBASE_STORAGE_BUCKET=${FIREBASE_STORAGE_BUCKET}
+    restart: unless-stopped
+    networks:
+      - app-network
+
+  # フロントエンド（Next.js）- 後で実装
+  frontend:
+    build: ./frontend
+    container_name: bulk-download-frontend
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    environment:
+      - NEXT_PUBLIC_API_URL=http://localhost:8000
+    depends_on:
+      - backend
+    networks:
+      - app-network
+    command: npm run dev
+
+networks:
+  app-network:
+    driver: bridge 
