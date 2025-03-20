@@ -1,4 +1,4 @@
-from fastapi import APIRouter, UploadFile, File, Form, HTTPException, Depends
+from fastapi import APIRouter, UploadFile, File, Form, HTTPException
 from fastapi.responses import StreamingResponse
 import io
 import zipfile
@@ -8,7 +8,7 @@ from typing import List, Optional
 import uuid
 
 from ..core.firebase import firebase_manager
-from ..schemas import PDFCreate, PDF, PDFGroup, DownloadRequest
+from ..schemas import PDF, PDFGroup, DownloadRequest
 
 router = APIRouter(prefix="/pdf", tags=["PDF管理"])
 
