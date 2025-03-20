@@ -27,21 +27,27 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 # Firebase初期化
-try:
-    # 環境に応じてFirebase認証情報を取得
-    if os.path.exists("firebase-adminsdk.json"):
-        cred = credentials.Certificate("firebase-adminsdk.json")
-        firebase_admin.initialize_app(cred)
-        logger.info("Firebase initialized with credentials file")
-    else:
-        firebase_admin.initialize_app()
-        logger.info("Firebase initialized with default credentials")
-    
-    db = firestore.client()
-    logger.info("Firestore client initialized")
-except Exception as e:
-    logger.error(f"Firebase initialization failed: {str(e)}")
-    db = None
+db = None
+firebase_disabled = os.getenv('FIREBASE_DISABLED', '').lower() == 'true'
+
+if not firebase_disabled:
+    try:
+        # 環境に応じてFirebase認証情報を取得
+        if os.path.exists("firebase-adminsdk.json"):
+            cred = credentials.Certificate("firebase-adminsdk.json")
+            firebase_admin.initialize_app(cred)
+            logger.info("Firebase initialized with credentials file")
+        else:
+            firebase_admin.initialize_app()
+            logger.info("Firebase initialized with default credentials")
+        
+        db = firestore.client()
+        logger.info("Firestore client initialized")
+    except Exception as e:
+        logger.error(f"Firebase initialization failed: {str(e)}")
+        db = None
+else:
+    logger.info("Firebase is disabled by configuration")
 
 # ルーターの登録
 app.include_router(pdf_router)
@@ -53,6 +59,8 @@ async def root():
 
 @app.get("/health")
 async def health_check():
+    if firebase_disabled:
+        return {"status": "ok", "firebase": "disabled"}
     if db:
         return {"status": "ok", "firebase": "connected"}
     return {"status": "ok", "firebase": "not connected"}

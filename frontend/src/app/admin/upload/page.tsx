@@ -49,7 +49,7 @@ export default function UploadPage() {
     
     try {
       setIsUploading(true);
-      const response = await pdfApi.upload(file, company, groupId || undefined);
+      await pdfApi.upload(file, company, groupId || undefined);
       setMessage({
         text: `${file.name} がアップロードされました`,
         type: 'success'
