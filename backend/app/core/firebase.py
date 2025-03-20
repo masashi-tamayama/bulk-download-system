@@ -3,8 +3,7 @@ from firebase_admin import credentials, firestore, storage
 import os
 import logging
 import uuid
-from datetime import datetime
-from typing import Dict, List, Optional, Any, Union
+from typing import Dict, List, Optional, Any
 
 logger = logging.getLogger(__name__)
 
