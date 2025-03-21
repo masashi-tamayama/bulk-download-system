@@ -7,6 +7,7 @@ import os
 import logging
 
 from .api import pdf_router, user_router
+from .core.firebase import firebase_manager
 
 app = FastAPI(title="一括ダウンロードシステム API", description="PDFファイルの一括ダウンロードシステムのAPI")
 
@@ -26,10 +27,11 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-# Firebase初期化
-db = None
+# Firebase初期化（FirebaseManagerクラスで行うため、ここでは行わない）
 firebase_disabled = os.getenv('FIREBASE_DISABLED', '').lower() == 'true'
 
+"""
+# 初期化はFirebaseManagerで行うので、ここではコメントアウト
 if not firebase_disabled:
     try:
         # 環境に応じてFirebase認証情報を取得
@@ -48,6 +50,7 @@ if not firebase_disabled:
         db = None
 else:
     logger.info("Firebase is disabled by configuration")
+"""
 
 # ルーターの登録
 app.include_router(pdf_router)
@@ -61,7 +64,7 @@ async def root():
 async def health_check():
     if firebase_disabled:
         return {"status": "ok", "firebase": "disabled"}
-    if db:
+    if firebase_manager.db:
         return {"status": "ok", "firebase": "connected"}
     return {"status": "ok", "firebase": "not connected"}
 
