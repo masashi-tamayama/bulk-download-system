@@ -1,8 +1,8 @@
 from fastapi import APIRouter, HTTPException
-from typing import List
+from typing import List, Optional
 
 from ..core.firebase import firebase_manager
-from ..schemas import User, UserCreate, Customer, CustomerCreate, CustomerWithUsers
+from ..schemas import User, UserCreate, Customer, CustomerCreate, CustomerWithUsers, UserRole
 
 router = APIRouter(prefix="/user", tags=["ユーザー管理"])
 
@@ -13,9 +13,10 @@ async def create_user(user: UserCreate):
         # ユーザーデータをFirestoreに保存
         user_data = {
             "name": user.name,
-            "company": user.company,
+            "customer_id": user.customer_id,
             "phone": user.phone,
             "email": user.email,
+            "role": user.role.value,  # enumの値を保存
             "dl_form": None  # 初期値はNull
         }
         
@@ -55,12 +56,13 @@ async def get_user(user_id: str):
         raise HTTPException(status_code=500, detail=f"ユーザー情報取得中にエラーが発生しました: {str(e)}")
 
 @router.post("/customer/create", response_model=Customer)
-async def create_customer(customer: CustomerCreate):
+async def create_customer(customer: CustomerCreate, created_by: Optional[str] = None):
     """新しい顧客を作成する"""
     try:
         # 顧客データをFirestoreに保存
         customer_data = {
-            "company": customer.company
+            "company": customer.company,
+            "created_by": created_by
         }
         
         customer_id = firebase_manager.add_document("customers", customer_data)
@@ -100,14 +102,35 @@ async def get_customer(customer_id: str):
 
 @router.get("/company/{company}", response_model=List[User])
 async def get_users_by_company(company: str):
-    """会社名に紐づくユーザー一覧を取得する"""
+    """会社名に紐づくユーザー一覧を取得する（非推奨）
+    
+    Note:
+        customer_id での検索を推奨します。
+        /customer/{customer_id}/users エンドポイントをご利用ください。
+    """
     try:
-        users = firebase_manager.query_documents("users", "company", "==", company)
+        # 会社名から顧客IDを検索
+        customers = firebase_manager.query_documents("customers", "company", "==", company)
+        if not customers:
+            return []
+        
+        # 見つかった最初の顧客IDに紐づくユーザーを取得
+        customer_id = customers[0]["id"]
+        users = firebase_manager.query_documents("users", "customer_id", "==", customer_id)
         return users
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"会社のユーザー取得中にエラーが発生しました: {str(e)}")
 
-@router.get("/customer/{customer_id}/users", response_model=CustomerWithUsers)
+@router.get("/customer/{customer_id}/users", response_model=List[User])
+async def get_users_by_customer_id(customer_id: str):
+    """顧客IDに紐づくユーザー一覧を取得する"""
+    try:
+        users = firebase_manager.query_documents("users", "customer_id", "==", customer_id)
+        return users
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"顧客のユーザー取得中にエラーが発生しました: {str(e)}")
+
+@router.get("/customer/detail/{customer_id}", response_model=CustomerWithUsers)
 async def get_customer_with_users(customer_id: str):
     """顧客とその所属ユーザー一覧を取得する"""
     try:
@@ -115,7 +138,7 @@ async def get_customer_with_users(customer_id: str):
         if not customer:
             raise HTTPException(status_code=404, detail="顧客が見つかりません")
         
-        users = firebase_manager.query_documents("users", "company", "==", customer["company"])
+        users = firebase_manager.query_documents("users", "customer_id", "==", customer_id)
         
         return {
             "id": customer_id,
