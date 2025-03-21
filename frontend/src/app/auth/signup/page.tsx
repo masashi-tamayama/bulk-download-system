@@ -5,6 +5,7 @@ import { useForm } from 'react-hook-form';
 import { useAuth } from '../../../contexts/AuthContext';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { AuthError } from 'firebase/auth';
 
 type FormData = {
   email: string;
@@ -14,7 +15,7 @@ type FormData = {
 
 export default function SignupPage() {
   const { register, handleSubmit, watch, formState: { errors } } = useForm<FormData>();
-  const { signup } = useAuth();
+  const { signup, getErrorMessage } = useAuth();
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const router = useRouter();
@@ -34,10 +35,13 @@ export default function SignupPage() {
       router.push('/'); // 登録成功後はホームページにリダイレクト
     } catch (error: any) {
       console.error('登録失敗:', error);
-      if (error.code === 'auth/email-already-in-use') {
-        setError('このメールアドレスは既に使用されています');
+      
+      if (error.code) {
+        // Firebase AuthErrorの場合
+        setError(getErrorMessage(error as AuthError));
       } else {
-        setError('アカウント作成中にエラーが発生しました');
+        // その他のエラー
+        setError(`アカウント作成中にエラーが発生しました: ${error.message || '不明なエラー'}`);
       }
     } finally {
       setLoading(false);

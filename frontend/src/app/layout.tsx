@@ -1,3 +1,5 @@
+'use client';
+
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
@@ -6,7 +8,8 @@ import NavBar from "../components/NavBar";
 
 const inter = Inter({ subsets: ["latin"] });
 
-export const metadata: Metadata = {
+// サーバーコンポーネントではmetadataを定義できない
+const metadata = {
   title: "一括ダウンロードシステム",
   description: "PDFファイルの一括ダウンロードシステム",
 };
