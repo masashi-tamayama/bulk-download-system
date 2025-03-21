@@ -11,7 +11,7 @@ services:
       - ./backend:/app
     environment:
       - FIREBASE_STORAGE_BUCKET=${FIREBASE_STORAGE_BUCKET}
-      - FIREBASE_DISABLED=true
+      - FIREBASE_DISABLED=${FIREBASE_DISABLED}
     restart: unless-stopped
     networks:
       - app-network
