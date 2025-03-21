@@ -2,10 +2,12 @@
 
 import { useState, useRef, ChangeEvent, FormEvent } from 'react';
 import { pdfApi } from '@/lib/api';
+import { useAuth } from '@/contexts/AuthContext';
 
 export default function UploadPage() {
-  const [company, setCompany] = useState('');
-  const [groupId, setGroupId] = useState('');
+  const { currentUser } = useAuth();
+  const [customerId, setCustomerId] = useState('');
+  const [tagId, setTagId] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [message, setMessage] = useState({ text: '', type: '' });
@@ -39,9 +41,9 @@ export default function UploadPage() {
       return;
     }
     
-    if (!company) {
+    if (!customerId) {
       setMessage({
-        text: '会社名を入力してください。',
+        text: '顧客IDを入力してください。',
         type: 'error'
       });
       return;
@@ -49,7 +51,9 @@ export default function UploadPage() {
     
     try {
       setIsUploading(true);
-      await pdfApi.upload(file, company, groupId || undefined);
+      // 現在のユーザーIDをアップロード者IDとして送信
+      const userId = currentUser?.uid;
+      await pdfApi.upload(file, customerId, tagId || undefined, userId);
       setMessage({
         text: `${file.name} がアップロードされました`,
         type: 'success'
@@ -87,32 +91,32 @@ export default function UploadPage() {
       
       <form onSubmit={handleSubmit} className="bg-white rounded-lg shadow-md p-6 border border-gray-200">
         <div className="mb-4">
-          <label htmlFor="company" className="block text-sm font-medium text-gray-700 mb-1">
-            会社名
+          <label htmlFor="customerId" className="block text-sm font-medium text-gray-700 mb-1">
+            顧客ID
           </label>
           <input
             type="text"
-            id="company"
-            value={company}
-            onChange={(e) => setCompany(e.target.value)}
+            id="customerId"
+            value={customerId}
+            onChange={(e) => setCustomerId(e.target.value)}
             className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
             required
           />
         </div>
         
         <div className="mb-4">
-          <label htmlFor="groupId" className="block text-sm font-medium text-gray-700 mb-1">
-            グループID（オプション）
+          <label htmlFor="tagId" className="block text-sm font-medium text-gray-700 mb-1">
+            タグID（オプション）
           </label>
           <input
             type="text"
-            id="groupId"
-            value={groupId}
-            onChange={(e) => setGroupId(e.target.value)}
+            id="tagId"
+            value={tagId}
+            onChange={(e) => setTagId(e.target.value)}
             className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
           />
           <p className="mt-1 text-sm text-gray-500">
-            既存のグループに追加する場合に入力してください。
+            ファイルをタグに関連付ける場合に入力してください。
           </p>
         </div>
         

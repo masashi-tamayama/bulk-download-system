@@ -1,11 +1,11 @@
 // PDFファイル関連の型定義
 export interface PDF {
   id: string;
-  company: string;
+  customer_id: string;
   file_name: string;
   uploaded_at: string;
   file_url: string;
-  group_id?: string;
+  uploaded_by?: string;
 }
 
 export interface PDFGroup {
@@ -13,22 +13,30 @@ export interface PDFGroup {
   group_name: string;
   tags: string[];
   public_link?: string;
-  pdf_ids?: string[];
+}
+
+export interface PDFGroupRelation {
+  pdf_id: string;
+  tag_id: string;
 }
 
 // ユーザー関連の型定義
+export type UserRole = "admin" | "user";
+
 export interface User {
   id: string;
   name: string;
-  company: string;
+  customer_id: string;
   phone: string;
   email: string;
+  role?: UserRole;
   dl_form?: string;
 }
 
 export interface Customer {
   id: string;
   company: string;
+  created_by?: string;
 }
 
 export interface CustomerWithUsers extends Customer {
@@ -37,17 +45,15 @@ export interface CustomerWithUsers extends Customer {
 
 // ダウンロードリクエスト関連の型定義
 export interface DownloadRequest {
-  company: string;
-  name: string;
-  email: string;
-  phone: string;
-  position?: string;
-  pdf_id?: string;
-  group_id?: string;
+  user_id: string;
+  tag_id: string;
 }
 
-export interface DownloadRequestResponse extends DownloadRequest {
+export interface DownloadRequestResponse {
   id: string;
+  user_id: string;
+  tag_id: string;
   requested_at: string;
-  downloaded_files: string[];
+  completed_at?: string;
+  pdf_count: number;
 } 

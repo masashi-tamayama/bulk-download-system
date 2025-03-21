@@ -2,9 +2,11 @@
 
 import { useState, useEffect } from 'react';
 import { userApi } from '@/lib/api';
-import { User, Customer } from '@/types';
+import { User, Customer, UserRole } from '@/types';
+import { useAuth } from '@/contexts/AuthContext';
 
 export default function UsersPage() {
+  const { currentUser } = useAuth();
   const [users, setUsers] = useState<User[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [loading, setLoading] = useState(true);
@@ -13,9 +15,10 @@ export default function UsersPage() {
   // 新規ユーザー登録用の状態
   const [newUser, setNewUser] = useState({
     name: '',
-    company: '',
+    customer_id: '',
     email: '',
-    phone: ''
+    phone: '',
+    role: 'user' as UserRole
   });
 
   // 新規顧客登録用の状態
@@ -53,7 +56,7 @@ export default function UsersPage() {
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
     
-    if (!newUser.name || !newUser.company || !newUser.email || !newUser.phone) {
+    if (!newUser.name || !newUser.customer_id || !newUser.email || !newUser.phone) {
       setMessage({
         text: '必須項目をすべて入力してください。',
         type: 'error'
@@ -73,9 +76,10 @@ export default function UsersPage() {
       // フォームをリセット
       setNewUser({
         name: '',
-        company: '',
+        customer_id: '',
         email: '',
-        phone: ''
+        phone: '',
+        role: 'user'
       });
       
       // データを再取得
@@ -105,7 +109,9 @@ export default function UsersPage() {
     
     try {
       setIsCreatingCompany(true);
-      await userApi.createCustomer(newCompany);
+      // 現在のユーザーIDを作成者IDとして送信
+      const userId = currentUser?.uid;
+      await userApi.createCustomer(newCompany, userId);
       
       setMessage({
         text: `顧客 "${newCompany}" が登録されました`,
@@ -163,17 +169,23 @@ export default function UsersPage() {
             </div>
             
             <div className="mb-4">
-              <label htmlFor="company" className="block text-sm font-medium text-gray-700 mb-1">
-                会社名 <span className="text-red-500">*</span>
+              <label htmlFor="customer_id" className="block text-sm font-medium text-gray-700 mb-1">
+                顧客ID <span className="text-red-500">*</span>
               </label>
-              <input
-                type="text"
-                id="company"
-                value={newUser.company}
-                onChange={(e) => setNewUser({ ...newUser, company: e.target.value })}
+              <select
+                id="customer_id"
+                value={newUser.customer_id}
+                onChange={(e) => setNewUser({ ...newUser, customer_id: e.target.value })}
                 className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
                 required
-              />
+              >
+                <option value="">顧客を選択してください</option>
+                {customers.map((customer) => (
+                  <option key={customer.id} value={customer.id}>
+                    {customer.company} (ID: {customer.id})
+                  </option>
+                ))}
+              </select>
             </div>
             
             <div className="mb-4">
@@ -190,7 +202,7 @@ export default function UsersPage() {
               />
             </div>
             
-            <div className="mb-6">
+            <div className="mb-4">
               <label htmlFor="phone" className="block text-sm font-medium text-gray-700 mb-1">
                 電話番号 <span className="text-red-500">*</span>
               </label>
@@ -202,6 +214,21 @@ export default function UsersPage() {
                 className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
                 required
               />
+            </div>
+            
+            <div className="mb-6">
+              <label htmlFor="role" className="block text-sm font-medium text-gray-700 mb-1">
+                ユーザー権限
+              </label>
+              <select
+                id="role"
+                value={newUser.role}
+                onChange={(e) => setNewUser({ ...newUser, role: e.target.value as UserRole })}
+                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="user">一般ユーザー</option>
+                <option value="admin">管理者</option>
+              </select>
             </div>
             
             <button
@@ -257,29 +284,38 @@ export default function UsersPage() {
         <h2 className="text-xl font-semibold mb-4">ユーザー一覧</h2>
         
         {loading ? (
-          <p className="text-gray-500">読み込み中...</p>
+          <p className="text-center py-4">読み込み中...</p>
         ) : users.length === 0 ? (
-          <p className="text-gray-500">登録ユーザーがありません。</p>
+          <p className="text-center py-4">ユーザーがまだ登録されていません。</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="min-w-full divide-y divide-gray-200">
               <thead className="bg-gray-50">
                 <tr>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ID</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">氏名</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">会社名</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">メールアドレス</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">電話番号</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">権限</th>
                 </tr>
               </thead>
               <tbody className="bg-white divide-y divide-gray-200">
-                {users.map((user) => (
-                  <tr key={user.id}>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{user.name}</td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{user.company}</td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{user.email}</td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{user.phone}</td>
-                  </tr>
-                ))}
+                {users.map((user) => {
+                  // 関連する顧客を見つける
+                  const customer = customers.find(c => c.id === user.customer_id);
+                  
+                  return (
+                    <tr key={user.id}>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{user.id}</td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{user.name}</td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer?.company || 'Unknown'}</td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{user.email}</td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{user.phone}</td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{user.role || 'user'}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -291,25 +327,32 @@ export default function UsersPage() {
         <h2 className="text-xl font-semibold mb-4">顧客一覧</h2>
         
         {loading ? (
-          <p className="text-gray-500">読み込み中...</p>
+          <p className="text-center py-4">読み込み中...</p>
         ) : customers.length === 0 ? (
-          <p className="text-gray-500">登録顧客がありません。</p>
+          <p className="text-center py-4">顧客がまだ登録されていません。</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="min-w-full divide-y divide-gray-200">
               <thead className="bg-gray-50">
                 <tr>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">会社ID</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ID</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">会社名</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">登録者</th>
                 </tr>
               </thead>
               <tbody className="bg-white divide-y divide-gray-200">
-                {customers.map((customer) => (
-                  <tr key={customer.id}>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.id}</td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{customer.company}</td>
-                  </tr>
-                ))}
+                {customers.map((customer) => {
+                  // 関連するユーザーを見つける (作成者)
+                  const creator = users.find(u => u.id === customer.created_by);
+                  
+                  return (
+                    <tr key={customer.id}>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.id}</td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{customer.company}</td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{creator?.name || '不明'}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

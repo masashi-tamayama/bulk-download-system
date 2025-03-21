@@ -1,9 +1,17 @@
-from .pdf import PDF, PDFBase, PDFCreate, PDFGroup, DownloadRequest, DownloadRequestResponse
-from .user import User, UserBase, UserCreate, Customer, CustomerBase, CustomerCreate, CustomerWithUsers
+from .pdf import (
+    PDF, PDFBase, PDFCreate, PDFGroup, 
+    DownloadRequest, DownloadRequestResponse,
+    PDFGroupRelation, DownloadedFilesRelation
+)
+from .user import (
+    User, UserBase, UserCreate, UserRole,
+    Customer, CustomerBase, CustomerCreate, CustomerWithUsers
+)
 
 __all__ = [
     "PDF", "PDFBase", "PDFCreate", "PDFGroup", 
     "DownloadRequest", "DownloadRequestResponse",
-    "User", "UserBase", "UserCreate", 
+    "PDFGroupRelation", "DownloadedFilesRelation",
+    "User", "UserBase", "UserCreate", "UserRole",
     "Customer", "CustomerBase", "CustomerCreate", "CustomerWithUsers"
 ] 

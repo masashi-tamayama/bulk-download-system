@@ -20,33 +20,21 @@ export default function DownloadPage() {
   const [pdfs, setPdfs] = useState<PDF[]>([]);
   const [downloadStatus, setDownloadStatus] = useState<{ [key: string]: 'pending' | 'downloading' | 'completed' | 'error' }>({});
   
-  // ダウンロードフォームの状態
-  const [formData, setFormData] = useState({
-    name: '',
-    company: '',
-    email: '',
-    phone: '',
-    position: ''
-  });
+  // ユーザー情報の状態
+  const [userId, setUserId] = useState<string>('');
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState({ text: '', type: '' });
 
   useEffect(() => {
     const fetchGroup = async () => {
       try {
+        // グループ情報を取得
         const fetchedGroup = await pdfApi.getGroup(groupId);
         setGroup(fetchedGroup);
         
-        // PDFの詳細を取得
-        if (fetchedGroup.pdf_ids && fetchedGroup.pdf_ids.length > 0) {
-          const pdfPromises = fetchedGroup.pdf_ids.map((id: string) => pdfApi.get(id));
-          const fetchedPdfs = await Promise.all(pdfPromises);
-          setPdfs(fetchedPdfs);
-        } else {
-          // グループに紐づくPDFファイル一覧を取得
-          const pdfsData = await pdfApi.listByGroup(groupId);
-          setPdfs(pdfsData);
-        }
+        // グループに紐づくPDFファイル一覧を取得
+        const pdfsData = await pdfApi.listByGroup(groupId);
+        setPdfs(pdfsData);
       } catch (error) {
         console.error('Error fetching group:', error);
         setError('グループ情報の取得に失敗しました。' + (error instanceof Error ? error.message : '不明なエラー'));
@@ -58,39 +46,33 @@ export default function DownloadPage() {
     fetchGroup();
   }, [groupId]);
 
-  // フォーム入力の変更を処理
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const { name, value } = e.target;
-    setFormData(prev => ({ ...prev, [name]: value }));
-  };
-
   // フォーム送信を処理
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
     setMessage({ text: '', type: '' });
 
+    if (!userId) {
+      setMessage({ text: 'ユーザーIDを入力してください', type: 'error' });
+      setSubmitting(false);
+      return;
+    }
+
     try {
       const downloadRequest: DownloadRequest = {
-        ...formData,
-        group_id: groupId
+        user_id: userId,
+        tag_id: groupId
       };
 
-      const response = await pdfApi.downloadPdfs(downloadRequest, groupId);
+      const response = await pdfApi.downloadPdfs(downloadRequest);
       
       setMessage({
-        text: 'ダウンロードリクエストを受け付けました。メールでダウンロードリンクをお送りします。',
+        text: `ダウンロードリクエストを受け付けました。${response.pdf_count}個のファイルがダウンロードリクエストに追加されました。`,
         type: 'success'
       });
       
       // フォームをリセット
-      setFormData({
-        name: '',
-        company: '',
-        email: '',
-        phone: '',
-        position: ''
-      });
+      setUserId('');
     } catch (error) {
       console.error('ダウンロードリクエストエラー:', error);
       setMessage({
@@ -99,39 +81,6 @@ export default function DownloadPage() {
       });
     } finally {
       setSubmitting(false);
-    }
-  };
-
-  // 個別のPDFファイルをダウンロード
-  const handleDownload = async (pdfId: string) => {
-    setDownloadStatus(prev => ({ ...prev, [pdfId]: 'downloading' }));
-    
-    try {
-      // ダウンロードリクエストを作成
-      const email = window.prompt('PDFをダウンロードするメールアドレスを入力してください');
-      
-      if (!email) {
-        setDownloadStatus(prev => ({ ...prev, [pdfId]: 'error' }));
-        return;
-      }
-
-      const downloadRequest: DownloadRequest = {
-        email: email,
-        name: '',
-        company: '',
-        phone: '',
-        pdf_id: pdfId,
-        group_id: groupId
-      };
-
-      const response = await pdfApi.requestDownload(downloadRequest);
-      console.log('Download requested:', response);
-      
-      setDownloadStatus(prev => ({ ...prev, [pdfId]: 'completed' }));
-    } catch (error) {
-      console.error('Download failed:', error);
-      setDownloadStatus(prev => ({ ...prev, [pdfId]: 'error' }));
-      alert('ダウンロードに失敗しました。' + (error instanceof Error ? error.message : '不明なエラー'));
     }
   };
 
@@ -170,17 +119,7 @@ export default function DownloadPage() {
               <div key={pdf.id} className="border p-4 rounded shadow-sm">
                 <h3 className="font-medium">{pdf.file_name}</h3>
                 <p className="text-sm text-gray-600 mb-2">アップロード日: {new Date(pdf.uploaded_at).toLocaleDateString()}</p>
-                <button
-                  onClick={() => handleDownload(pdf.id)}
-                  disabled={downloadStatus[pdf.id] === 'downloading'}
-                  className="mt-2 px-3 py-1 bg-blue-500 text-white rounded hover:bg-blue-600 disabled:bg-gray-300"
-                >
-                  {downloadStatus[pdf.id] === 'downloading'
-                    ? 'ダウンロード中...'
-                    : downloadStatus[pdf.id] === 'completed'
-                    ? '完了'
-                    : 'ダウンロード'}
-                </button>
+                <p className="text-sm text-gray-600">顧客ID: {pdf.customer_id}</p>
               </div>
             ))}
           </div>
@@ -198,70 +137,33 @@ export default function DownloadPage() {
 
       {/* ダウンロードフォーム */}
       <div className="bg-gray-50 p-6 rounded-lg">
-        <h2 className="text-xl font-semibold mb-4">ダウンロード情報の入力</h2>
+        <h2 className="text-xl font-semibold mb-4">ダウンロードリクエスト</h2>
         <form onSubmit={handleSubmit}>
-          <div className="grid md:grid-cols-2 gap-4">
-            <div>
-              <label className="block mb-1">お名前 <span className="text-red-500">*</span></label>
-              <input
-                type="text"
-                name="name"
-                value={formData.name}
-                onChange={handleChange}
-                required
-                className="w-full p-2 border rounded"
-              />
-            </div>
-            <div>
-              <label className="block mb-1">会社名 <span className="text-red-500">*</span></label>
-              <input
-                type="text"
-                name="company"
-                value={formData.company}
-                onChange={handleChange}
-                required
-                className="w-full p-2 border rounded"
-              />
-            </div>
-            <div>
-              <label className="block mb-1">Eメール <span className="text-red-500">*</span></label>
-              <input
-                type="email"
-                name="email"
-                value={formData.email}
-                onChange={handleChange}
-                required
-                className="w-full p-2 border rounded"
-              />
-            </div>
-            <div>
-              <label className="block mb-1">電話番号 <span className="text-red-500">*</span></label>
-              <input
-                type="tel"
-                name="phone"
-                value={formData.phone}
-                onChange={handleChange}
-                required
-                className="w-full p-2 border rounded"
-              />
-            </div>
-            <div className="md:col-span-2">
-              <label className="block mb-1">役職</label>
-              <input
-                type="text"
-                name="position"
-                value={formData.position}
-                onChange={handleChange}
-                className="w-full p-2 border rounded"
-              />
-            </div>
+          <div className="mb-4">
+            <label className="block mb-1">ユーザーID <span className="text-red-500">*</span></label>
+            <input
+              type="text"
+              value={userId}
+              onChange={(e) => setUserId(e.target.value)}
+              required
+              className="w-full p-2 border rounded"
+              placeholder="所属ユーザーのIDを入力してください"
+            />
+            <p className="text-sm text-gray-500 mt-1">
+              登録済みのユーザーIDを入力してください。登録されていない場合はシステム管理者にお問い合わせください。
+            </p>
           </div>
+          
           <button
             type="submit"
             disabled={submitting}
-            className="mt-4 px-6 py-2 bg-blue-500 text-white rounded hover:bg-blue-600 disabled:bg-gray-300"
+            className={`w-full py-2 px-4 rounded-md text-white font-medium ${
+              submitting
+                ? 'bg-blue-400 cursor-not-allowed'
+                : 'bg-blue-600 hover:bg-blue-700'
+            }`}
           >
-            {submitting ? '送信中...' : 'ダウンロード'}
+            {submitting ? 'リクエスト処理中...' : 'ダウンロードをリクエスト'}
           </button>
         </form>
       </div>
