@@ -13,6 +13,7 @@ export interface PDFGroup {
   group_name: string;
   tags: string[];
   public_link?: string;
+  pdf_ids?: string[];
 }
 
 // ユーザー関連の型定義
@@ -41,6 +42,8 @@ export interface DownloadRequest {
   email: string;
   phone: string;
   position?: string;
+  pdf_id?: string;
+  group_id?: string;
 }
 
 export interface DownloadRequestResponse extends DownloadRequest {

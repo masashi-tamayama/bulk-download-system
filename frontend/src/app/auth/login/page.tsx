@@ -25,14 +25,14 @@ export default function LoginPage() {
       setLoading(true);
       await login(data.email, data.password);
       router.push('/'); // ログイン成功後はホームページにリダイレクト
-    } catch (error: any) {
+    } catch (error) {
       console.error('ログイン失敗:', error);
-      if (error.code) {
+      if ((error as AuthError).code) {
         // Firebase AuthErrorの場合
         setError(getErrorMessage(error as AuthError));
       } else {
         // その他のエラー
-        setError(`ログイン中にエラーが発生しました: ${error.message || '不明なエラー'}`);
+        setError(`ログイン中にエラーが発生しました: ${(error as Error).message || '不明なエラー'}`);
       }
     } finally {
       setLoading(false);
@@ -45,14 +45,14 @@ export default function LoginPage() {
       setLoading(true);
       await loginWithGoogle();
       router.push('/'); // ログイン成功後はホームページにリダイレクト
-    } catch (error: any) {
+    } catch (error) {
       console.error('Googleログイン失敗:', error);
-      if (error.code) {
+      if ((error as AuthError).code) {
         // Firebase AuthErrorの場合
         setError(getErrorMessage(error as AuthError));
       } else {
         // その他のエラー
-        setError(`Googleログイン中にエラーが発生しました: ${error.message || '不明なエラー'}`);
+        setError(`Googleログイン中にエラーが発生しました: ${(error as Error).message || '不明なエラー'}`);
       }
     } finally {
       setLoading(false);

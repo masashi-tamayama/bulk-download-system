@@ -3,9 +3,10 @@
 import { useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
 import ProtectedRoute from '../../components/ProtectedRoute';
+import { AuthError } from 'firebase/auth';
 
 export default function ProfilePage() {
-  const { currentUser, resetPassword } = useAuth();
+  const { currentUser, resetPassword, getErrorMessage } = useAuth();
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -21,7 +22,11 @@ export default function ProfilePage() {
       setMessage('パスワード再設定用のメールを送信しました。メールをご確認ください。');
     } catch (error) {
       console.error('パスワードリセットエラー:', error);
-      setError('パスワードリセット中にエラーが発生しました。しばらく経ってからもう一度お試しください');
+      setError(
+        (error as AuthError).code 
+          ? getErrorMessage(error as AuthError)
+          : 'パスワードリセット中にエラーが発生しました。しばらく経ってからもう一度お試しください'
+      );
     } finally {
       setLoading(false);
     }

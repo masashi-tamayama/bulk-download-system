@@ -1,8 +1,5 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-import firebase_admin
-from firebase_admin import credentials
-from firebase_admin import firestore
 import os
 import logging
 
@@ -27,30 +24,8 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-# Firebase初期化（FirebaseManagerクラスで行うため、ここでは行わない）
+# Firebase設定
 firebase_disabled = os.getenv('FIREBASE_DISABLED', '').lower() == 'true'
-
-"""
-# 初期化はFirebaseManagerで行うので、ここではコメントアウト
-if not firebase_disabled:
-    try:
-        # 環境に応じてFirebase認証情報を取得
-        if os.path.exists("firebase-adminsdk.json"):
-            cred = credentials.Certificate("firebase-adminsdk.json")
-            firebase_admin.initialize_app(cred)
-            logger.info("Firebase initialized with credentials file")
-        else:
-            firebase_admin.initialize_app()
-            logger.info("Firebase initialized with default credentials")
-        
-        db = firestore.client()
-        logger.info("Firestore client initialized")
-    except Exception as e:
-        logger.error(f"Firebase initialization failed: {str(e)}")
-        db = None
-else:
-    logger.info("Firebase is disabled by configuration")
-"""
 
 # ルーターの登録
 app.include_router(pdf_router)
@@ -67,8 +42,6 @@ async def health_check():
     if firebase_manager.db:
         return {"status": "ok", "firebase": "connected"}
     return {"status": "ok", "firebase": "not connected"}
-
-# ここにAPIエンドポイントを追加していきます
 
 if __name__ == "__main__":
     import uvicorn

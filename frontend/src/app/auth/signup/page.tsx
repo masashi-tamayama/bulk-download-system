@@ -33,15 +33,15 @@ export default function SignupPage() {
       setLoading(true);
       await signup(data.email, data.password);
       router.push('/'); // 登録成功後はホームページにリダイレクト
-    } catch (error: any) {
+    } catch (error) {
       console.error('登録失敗:', error);
       
-      if (error.code) {
+      if ((error as AuthError).code) {
         // Firebase AuthErrorの場合
         setError(getErrorMessage(error as AuthError));
       } else {
         // その他のエラー
-        setError(`アカウント作成中にエラーが発生しました: ${error.message || '不明なエラー'}`);
+        setError(`アカウント作成中にエラーが発生しました: ${(error as Error).message || '不明なエラー'}`);
       }
     } finally {
       setLoading(false);
