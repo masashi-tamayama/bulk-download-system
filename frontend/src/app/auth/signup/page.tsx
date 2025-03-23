@@ -31,16 +31,24 @@ export default function SignupPage() {
     try {
       setError('');
       setLoading(true);
-      await signup(data.email, data.password);
-      router.push('/'); // 登録成功後はホームページにリダイレクト
+
+      // Firebaseでユーザーを作成（バックエンドへの登録は省略）
+      const userCredential = await signup(data.email, data.password);
+      
+      // 成功メッセージを表示
+      setError('');
+      
+      // 登録成功後はログインページにリダイレクト
+      router.push('/auth/login?message=アカウント登録が完了しました。ログインしてください。');
+      
     } catch (error) {
       console.error('登録失敗:', error);
       
-      if ((error as AuthError).code) {
-        // Firebase AuthErrorの場合
+      if ((error as AuthError).code === 'auth/email-already-in-use') {
+        setError('このメールアドレスは既に使用されています。別のメールアドレスを使用するか、ログインしてください。');
+      } else if ((error as AuthError).code) {
         setError(getErrorMessage(error as AuthError));
       } else {
-        // その他のエラー
         setError(`アカウント作成中にエラーが発生しました: ${(error as Error).message || '不明なエラー'}`);
       }
     } finally {
@@ -120,6 +128,12 @@ export default function SignupPage() {
           {errors.confirmPassword && (
             <p className="text-red-500 text-xs italic">{errors.confirmPassword.message}</p>
           )}
+        </div>
+        
+        <div className="mb-4 p-4 bg-yellow-50 rounded border border-yellow-200">
+          <p className="text-yellow-700 text-sm">
+            アカウント登録後は管理者にお問い合わせして、適切な権限を設定してもらってください。
+          </p>
         </div>
         
         <div className="flex items-center justify-between">

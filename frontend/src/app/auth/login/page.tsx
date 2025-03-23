@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { useAuth } from '../../../contexts/AuthContext';
 import Link from 'next/link';
@@ -16,8 +16,24 @@ export default function LoginPage() {
   const { register, handleSubmit, formState: { errors } } = useForm<FormData>();
   const { login, loginWithGoogle, getErrorMessage } = useAuth();
   const [error, setError] = useState('');
+  const [successMessage, setSuccessMessage] = useState('');
   const [loading, setLoading] = useState(false);
   const router = useRouter();
+
+  // URLからメッセージパラメータを取得
+  useEffect(() => {
+    const searchParams = new URLSearchParams(window.location.search);
+    const message = searchParams.get('message');
+    const error = searchParams.get('error');
+    
+    if (message) {
+      setSuccessMessage(message);
+    }
+    
+    if (error === 'session_expired') {
+      setError('セッションの有効期限が切れました。再度ログインしてください。');
+    }
+  }, []);
 
   const onSubmit = async (data: FormData) => {
     try {
@@ -66,6 +82,12 @@ export default function LoginPage() {
       {error && (
         <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded mb-4" role="alert">
           <span className="block sm:inline">{error}</span>
+        </div>
+      )}
+      
+      {successMessage && (
+        <div className="bg-green-100 border border-green-400 text-green-700 px-4 py-3 rounded mb-4" role="alert">
+          <span className="block sm:inline">{successMessage}</span>
         </div>
       )}
       

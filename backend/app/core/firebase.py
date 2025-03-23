@@ -115,36 +115,88 @@ class FirebaseManager:
             logger.error(f"Error getting all documents from {collection}: {str(e)}")
             raise e
             
-    def query_documents(self, collection: str, field: str, op: str, value: Any) -> List[Dict[str, Any]]:
+    def query_documents(self, collection: str, field: str, op: str, value: Any, *args) -> List[Dict[str, Any]]:
         """条件に合致するドキュメントを取得する"""
         if self.disabled:
             logger.warning("Firebase operations are disabled. Returning empty list.")
             return []
 
         try:
-            docs = self.db.collection(collection).where(field, op, value).stream()
-            return [{"id": doc.id, **doc.to_dict()} for doc in docs]
+            logger.info(f"クエリ実行: collection={collection}, field={field}, op={op}, value={value}")
+            # 複数条件の場合
+            if args and len(args) >= 2:
+                query = self.db.collection(collection).where(field, op, value)
+                
+                # 追加の条件がある場合は連結
+                i = 0
+                while i < len(args) - 1:
+                    field_name = args[i]
+                    operator = args[i+1]
+                    field_value = args[i+2] if i+2 < len(args) else None
+                    
+                    if field_value is not None:
+                        query = query.where(field_name, operator, field_value)
+                        i += 3
+                    else:
+                        logger.warning(f"不完全な追加条件: {field_name}, {operator}")
+                        break
+            else:
+                # 単一条件の場合
+                query = self.db.collection(collection).where(field, op, value)
+            
+            docs = query.stream()
+            results = [{"id": doc.id, **doc.to_dict()} for doc in docs]
+            logger.info(f"クエリ結果: {len(results)}件のドキュメントが見つかりました")
+            return results
         except Exception as e:
             logger.error(f"Error querying documents from {collection} where {field} {op} {value}: {str(e)}")
             raise e
             
     def upload_file(self, file_data: bytes, file_name: str, content_type: str) -> str:
-        """Firebase Storageにファイルをアップロードする"""
+        """Firebase Storageにファイルをアップロードする（Firebase設定エラー時はローカルファイルシステム使用）"""
         if self.disabled:
             logger.warning("Firebase operations are disabled. Returning mock URL.")
             return f"https://mockurl.example.com/uploads/{uuid.uuid4()}_{file_name}"
 
-        if not self.bucket:
-            raise Exception("Firebase Storage is not initialized")
-            
         try:
+            # まずFirebase Storageを試す
+            if self.bucket:
+                try:
+                    unique_filename = f"{uuid.uuid4()}_{file_name}"
+                    blob = self.bucket.blob(f"uploads/{unique_filename}")
+                    blob.upload_from_string(file_data, content_type=content_type)
+                    blob.make_public()
+                    return blob.public_url
+                except Exception as storage_error:
+                    logger.error(f"Firebase Storage error: {str(storage_error)}")
+                    logger.info("Falling back to local file storage...")
+                    # エラーが発生した場合はローカルストレージにフォールバック
+            
+            # ローカルファイルシステムにフォールバック
+            import os
+            from pathlib import Path
+            
+            # ローカルアップロードディレクトリを作成
+            upload_dir = Path("./uploads")
+            os.makedirs(upload_dir, exist_ok=True)
+            
+            # ユニークなファイル名を生成
             unique_filename = f"{uuid.uuid4()}_{file_name}"
-            blob = self.bucket.blob(f"uploads/{unique_filename}")
-            blob.upload_from_string(file_data, content_type=content_type)
-            blob.make_public()
-            return blob.public_url
+            file_path = upload_dir / unique_filename
+            
+            # ファイルを保存
+            with open(file_path, "wb") as f:
+                f.write(file_data)
+            
+            # ローカルサーバーからアクセス可能なURL（実際のファイルへのエンドポイントを作成する必要あり）
+            base_url = os.getenv("BASE_URL", "http://localhost:8000")
+            file_url = f"{base_url}/uploads/{unique_filename}"
+            
+            logger.info(f"File saved locally at {file_path}, accessible at {file_url}")
+            return file_url
+            
         except Exception as e:
-            logger.error(f"Error uploading file {file_name} to Firebase Storage: {str(e)}")
+            logger.error(f"Error uploading file {file_name}: {str(e)}")
             raise e
             
     def delete_file(self, file_url: str) -> bool:

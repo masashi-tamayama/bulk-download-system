@@ -14,6 +14,12 @@ class PDFGroup(BaseModel):
     group_name: str = Field(..., description="グループ名")
     tags: List[str] = Field(default=[], description="タグリスト")
     public_link: Optional[str] = Field(None, description="公開リンク")
+    customer_id: Optional[str] = Field(None, description="顧客ID")
+    created_by: Optional[str] = Field(None, description="作成者ID")
+
+class PDFGroupCreate(BaseModel):
+    group_name: str
+    tags: List[str] = []
 
 class PDF(PDFBase):
     id: str = Field(..., description="PDF ID")
@@ -28,11 +34,12 @@ class PDFGroupRelation(BaseModel):
 class DownloadRequest(BaseModel):
     user_id: str = Field(..., description="ユーザーID")
     tag_id: str = Field(..., description="ダウンロードするタグID")
-    requested_at: datetime = Field(..., description="リクエスト日時")
-    completed_at: Optional[datetime] = Field(None, description="ダウンロード完了日時")
-    
-class DownloadRequestResponse(DownloadRequest):
-    id: str = Field(..., description="リクエストID")
+
+class DownloadRequestResponse(BaseModel):
+    request_id: str = Field(..., description="リクエストID")
+    pdf_count: int = Field(..., description="ダウンロードするPDFの数")
+    download_url: Optional[str] = Field(None, description="ダウンロードURL")
+    group_name: Optional[str] = Field(None, description="グループ名")
     
 class DownloadedFilesRelation(BaseModel):
     request_id: str = Field(..., description="リクエストID")
