@@ -312,7 +312,39 @@ export default function UsersPage() {
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer?.company || 'Unknown'}</td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{user.email}</td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{user.phone}</td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{user.role || 'user'}</td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                        <div className="flex items-center">
+                          <span className={`mr-2 ${user.role === 'admin' ? 'text-green-600 font-medium' : 'text-gray-500'}`}>
+                            {user.role === 'admin' ? '管理者' : '一般ユーザー'}
+                          </span>
+                          {/* 権限変更ボタン */}
+                          <button
+                            onClick={async () => {
+                              if (window.confirm(`ユーザー "${user.name}" の権限を${user.role === 'admin' ? '一般ユーザー' : '管理者'}に変更しますか？`)) {
+                                try {
+                                  await userApi.updateUser(user.id, {
+                                    role: user.role === 'admin' ? 'user' : 'admin'
+                                  });
+                                  setMessage({
+                                    text: `ユーザー "${user.name}" の権限を${user.role === 'admin' ? '一般ユーザー' : '管理者'}に変更しました`,
+                                    type: 'success'
+                                  });
+                                  fetchData(); // データを再取得
+                                } catch (error) {
+                                  console.error('権限変更エラー:', error);
+                                  setMessage({
+                                    text: '権限変更中にエラーが発生しました。',
+                                    type: 'error'
+                                  });
+                                }
+                              }
+                            }}
+                            className="text-xs bg-blue-100 hover:bg-blue-200 text-blue-700 py-1 px-2 rounded"
+                          >
+                            {user.role === 'admin' ? '一般ユーザーに変更' : '管理者に変更'}
+                          </button>
+                        </div>
+                      </td>
                     </tr>
                   );
                 })}

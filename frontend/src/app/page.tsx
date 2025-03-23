@@ -37,6 +37,20 @@ export default function Home() {
         </div>
         
         <div className="bg-white rounded-lg shadow-md p-6 border border-gray-200">
+          <h2 className="text-2xl font-semibold mb-4">一般ユーザー</h2>
+          <ul className="space-y-3">
+            <li>
+              <Link 
+                href="/download" 
+                className="block bg-green-500 hover:bg-green-600 text-white py-3 px-4 rounded text-center"
+              >
+                ダウンロードページ
+              </Link>
+            </li>
+          </ul>
+        </div>
+        
+        <div className="bg-white rounded-lg shadow-md p-6 border border-gray-200 md:col-span-2">
           <h2 className="text-2xl font-semibold mb-4">利用案内</h2>
           <div className="prose">
             <p>

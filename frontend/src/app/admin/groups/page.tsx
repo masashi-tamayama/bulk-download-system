@@ -4,6 +4,7 @@ import { useState, useEffect, FormEvent } from 'react';
 import { pdfApi } from '@/lib/api';
 import { PDFGroup } from '@/types';
 import Link from 'next/link';
+import DisplayID from '@/components/DisplayID';
 
 export default function GroupsPage() {
   const [groups, setGroups] = useState<PDFGroup[]>([]);
@@ -12,6 +13,7 @@ export default function GroupsPage() {
   const [tags, setTags] = useState('');
   const [message, setMessage] = useState({ text: '', type: '' });
   const [isCreating, setIsCreating] = useState(false);
+  const [copiedLink, setCopiedLink] = useState<string | null>(null);
 
   // グループ一覧を取得
   const fetchGroups = async () => {
@@ -79,30 +81,34 @@ export default function GroupsPage() {
     }
   };
 
-  // ダウンロードリンクをクリップボードにコピー
-  const copyToClipboard = (publicLink: string) => {
+  // クリップボードにリンクをコピーする関数
+  const copyToClipboard = async (link: string) => {
+    // ベースURLを取得（例: http://localhost:3000）
     const baseUrl = window.location.origin;
-    const fullUrl = `${baseUrl}/download/${publicLink}`;
+    // 完全なダウンロードURLを作成
+    const fullUrl = `${baseUrl}${link}`;
     
-    navigator.clipboard.writeText(fullUrl)
-      .then(() => {
-        setMessage({
-          text: 'リンクがクリップボードにコピーされました',
-          type: 'success'
-        });
-        
-        // 3秒後にメッセージを消す
-        setTimeout(() => {
-          setMessage({ text: '', type: '' });
-        }, 3000);
-      })
-      .catch(err => {
-        console.error('クリップボードへのコピーに失敗しました', err);
-        setMessage({
-          text: 'リンクのコピーに失敗しました',
-          type: 'error'
-        });
+    try {
+      await navigator.clipboard.writeText(fullUrl);
+      setCopiedLink(link);
+      
+      // コピー成功メッセージを表示し、3秒後に消す
+      setMessage({
+        text: 'ダウンロードリンクがクリップボードにコピーされました',
+        type: 'success'
       });
+      
+      setTimeout(() => {
+        setMessage({ text: '', type: '' });
+        setCopiedLink(null);
+      }, 3000);
+    } catch (error) {
+      console.error('クリップボードへのコピーに失敗:', error);
+      setMessage({
+        text: 'リンクのコピーに失敗しました。ブラウザの設定を確認してください。',
+        type: 'error'
+      });
+    }
   };
 
   return (
@@ -189,7 +195,9 @@ export default function GroupsPage() {
               <tbody className="bg-white divide-y divide-gray-200">
                 {groups.map((group) => (
                   <tr key={group.group_id}>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{group.group_id}</td>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                      <DisplayID id={group.group_id} />
+                    </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{group.group_name}</td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                       {group.tags && group.tags.length > 0 ? (
@@ -208,9 +216,20 @@ export default function GroupsPage() {
                       {group.public_link ? (
                         <button
                           onClick={() => copyToClipboard(group.public_link || '')}
-                          className="text-blue-600 hover:text-blue-800 underline"
+                          className={`text-blue-600 hover:text-blue-800 underline flex items-center ${
+                            copiedLink === group.public_link ? 'text-green-600' : ''
+                          }`}
                         >
-                          リンクをコピー
+                          {copiedLink === group.public_link ? (
+                            <>
+                              <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                              </svg>
+                              コピー完了
+                            </>
+                          ) : (
+                            <>リンクをコピー</>
+                          )}
                         </button>
                       ) : (
                         <span className="text-gray-400">なし</span>

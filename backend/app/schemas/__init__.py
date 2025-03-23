@@ -1,5 +1,5 @@
 from .pdf import (
-    PDF, PDFBase, PDFCreate, PDFGroup, 
+    PDF, PDFBase, PDFCreate, PDFGroup, PDFGroupCreate,
     DownloadRequest, DownloadRequestResponse,
     PDFGroupRelation, DownloadedFilesRelation
 )
@@ -9,7 +9,7 @@ from .user import (
 )
 
 __all__ = [
-    "PDF", "PDFBase", "PDFCreate", "PDFGroup", 
+    "PDF", "PDFBase", "PDFCreate", "PDFGroup", "PDFGroupCreate",
     "DownloadRequest", "DownloadRequestResponse",
     "PDFGroupRelation", "DownloadedFilesRelation",
     "User", "UserBase", "UserCreate", "UserRole",

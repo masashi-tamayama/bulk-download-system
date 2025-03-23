@@ -13,6 +13,8 @@ export interface PDFGroup {
   group_name: string;
   tags: string[];
   public_link?: string;
+  customer_id?: string;  // 顧客ID
+  created_by?: string;   // 作成者ID
 }
 
 export interface PDFGroupRelation {
@@ -37,6 +39,7 @@ export interface Customer {
   id: string;
   company: string;
   created_by?: string;
+  user_id?: string;  // 担当ユーザーID
 }
 
 export interface CustomerWithUsers extends Customer {
@@ -50,10 +53,8 @@ export interface DownloadRequest {
 }
 
 export interface DownloadRequestResponse {
-  id: string;
-  user_id: string;
-  tag_id: string;
-  requested_at: string;
-  completed_at?: string;
+  request_id: string;
   pdf_count: number;
+  download_url?: string;
+  group_name?: string;
 } 
