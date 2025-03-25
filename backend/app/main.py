@@ -43,6 +43,24 @@ async def health_check():
         return {"status": "ok", "firebase": "connected"}
     return {"status": "ok", "firebase": "not connected"}
 
+# Firebase Storageの設定を確認
+@app.on_event("startup")
+async def startup_event():
+    from .core.firebase import firebase_manager
+    import os
+    
+    # 環境変数の確認
+    firebase_disabled = os.getenv('FIREBASE_DISABLED', 'false').lower() == 'true'
+    firebase_storage_bucket = os.getenv('FIREBASE_STORAGE_BUCKET', 'なし')
+    
+    print(f"\n=== Firebase Storage 設定 ===")
+    print(f"Storage 無効化設定: {firebase_disabled}")
+    print(f"Storage バケット: {firebase_storage_bucket}")
+    print(f"Firebase 初期化: {'成功' if firebase_manager.app else '失敗'}")
+    print(f"Firestore 接続: {'OK' if firebase_manager.db else 'エラー'}")
+    print(f"Storage バケット接続: {'OK' if firebase_manager.bucket else 'エラー'}")
+    print(f"==============================\n")
+
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True) 

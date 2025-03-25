@@ -18,6 +18,9 @@ from ..schemas import PDF, PDFGroup, DownloadRequest, PDFGroupRelation, Download
 # ロガーの設定
 logger = logging.getLogger(__name__)
 
+# APIのURL
+API_URL = os.getenv("BASE_URL", "http://localhost:8000")
+
 router = APIRouter(prefix="/pdf", tags=["PDF管理"])
 
 @router.post("/upload", response_model=PDF)
@@ -316,39 +319,17 @@ async def download_pdfs_as_zip(
 ):
     """PDFグループ内のファイルをZIPにまとめてダウンロードする（認証済みユーザーのみ）"""
     try:
-        # トークンが提供されている場合、それを使用して認証
+        # Firebase認証トークンの確認
         user = current_user
-        if not user and token:
-            try:
-                # トークンからユーザー情報を取得
-                decoded_token = auth.verify_id_token(token)
-                uid = decoded_token.get("uid")
-                if uid:
-                    user_data = firebase_manager.get_document("users", uid)
-                    if user_data:
-                        user = User(
-                            id=uid,
-                            name=user_data.get("name", ""),
-                            email=user_data.get("email", ""),
-                            phone=user_data.get("phone", ""),
-                            customer_id=user_data.get("customer_id", ""),
-                            role=user_data.get("role", UserRole.USER)
-                        )
-            except Exception as e:
-                logger.error(f"トークン認証エラー: {str(e)}")
-                pass  # 認証エラーの場合は通常のチェックに戻る
         
+        # ユーザー情報の検証
         if not user:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="認証が必要です",
-                headers={"WWW-Authenticate": "Bearer"}
-            )
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="認証が必要です")
         
         # グループの存在確認
         group = firebase_manager.get_document("pdf_groups", group_id)
         if not group:
-            raise HTTPException(status_code=404, detail="指定されたグループが見つかりません")
+            raise HTTPException(status_code=404, detail=f"グループ(ID: {group_id})が見つかりません")
         
         # 権限チェック: 管理者または同じ顧客のユーザーのみダウンロード可能
         if user.role != UserRole.ADMIN and group.get("customer_id") != user.customer_id:
@@ -373,9 +354,52 @@ async def download_pdfs_as_zip(
         zip_buffer = io.BytesIO()
         with zipfile.ZipFile(zip_buffer, "w") as zip_file:
             for pdf in pdfs:
-                response = requests.get(pdf["file_url"])
-                if response.status_code == 200:
-                    zip_file.writestr(pdf["file_name"], response.content)
+                file_url = pdf["file_url"]
+                
+                try:
+                    logger.info(f"ファイルダウンロード開始: {file_url}")
+                    # Firebase Storage URLの場合
+                    if "firebasestorage.googleapis.com" in file_url:
+                        response = requests.get(file_url)
+                        if response.status_code == 200:
+                            pdf_content = response.content
+                            zip_file.writestr(pdf["file_name"], pdf_content)
+                            logger.info(f"Firebase Storageからファイル取得成功: {pdf['file_name']}")
+                        else:
+                            logger.error(f"Firebase Storageからのダウンロードエラー: {response.status_code} - {response.text}")
+                    # ローカルファイルの場合
+                    elif "/pdf/uploads/" in file_url or "/uploads/" in file_url:
+                        # URLからファイル名を抽出
+                        file_name = file_url.split("/")[-1]
+                        file_path = Path("./uploads") / file_name
+                        
+                        if file_path.exists():
+                            with open(file_path, "rb") as f:
+                                pdf_content = f.read()
+                                zip_file.writestr(pdf["file_name"], pdf_content)
+                                logger.info(f"ローカルファイルからファイル取得成功: {pdf['file_name']}")
+                        else:
+                            # ファイルが存在しない場合はAPIエンドポイントから取得を試みる
+                            local_url = f"{API_URL}/pdf/uploads/{file_name}" if API_URL else f"http://localhost:8000/pdf/uploads/{file_name}"
+                            response = requests.get(local_url)
+                            if response.status_code == 200:
+                                pdf_content = response.content
+                                zip_file.writestr(pdf["file_name"], pdf_content)
+                                logger.info(f"ローカルAPIからファイル取得成功: {pdf['file_name']}")
+                            else:
+                                logger.error(f"ローカルファイルが見つかりません: {file_path}")
+                    # その他の外部URLの場合
+                    else:
+                        response = requests.get(file_url)
+                        if response.status_code == 200:
+                            pdf_content = response.content
+                            zip_file.writestr(pdf["file_name"], pdf_content)
+                            logger.info(f"外部URLからファイル取得成功: {pdf['file_name']}")
+                        else:
+                            logger.error(f"外部URLからのダウンロードエラー: {response.status_code} - {file_url}")
+                    
+                except Exception as file_error:
+                    logger.error(f"ファイル取得エラー: {file_url} - {str(file_error)}")
         
         # ZIPファイルをダウンロード
         zip_buffer.seek(0)

@@ -159,18 +159,26 @@ class FirebaseManager:
             return f"https://mockurl.example.com/uploads/{uuid.uuid4()}_{file_name}"
 
         try:
+            # ユニークなファイル名を生成
+            unique_filename = f"{uuid.uuid4()}_{file_name}"
+            
             # まずFirebase Storageを試す
             if self.bucket:
                 try:
-                    unique_filename = f"{uuid.uuid4()}_{file_name}"
+                    logger.info(f"Firebase Storageにアップロード開始: {file_name}")
                     blob = self.bucket.blob(f"uploads/{unique_filename}")
                     blob.upload_from_string(file_data, content_type=content_type)
                     blob.make_public()
-                    return blob.public_url
+                    
+                    public_url = blob.public_url
+                    logger.info(f"Firebase Storageへのアップロード成功: {public_url}")
+                    return public_url
                 except Exception as storage_error:
                     logger.error(f"Firebase Storage error: {str(storage_error)}")
                     logger.info("Falling back to local file storage...")
                     # エラーが発生した場合はローカルストレージにフォールバック
+            else:
+                logger.warning("Firebase Storageが初期化されていません。ローカルストレージにフォールバックします。")
             
             # ローカルファイルシステムにフォールバック
             import os
@@ -180,8 +188,7 @@ class FirebaseManager:
             upload_dir = Path("./uploads")
             os.makedirs(upload_dir, exist_ok=True)
             
-            # ユニークなファイル名を生成
-            unique_filename = f"{uuid.uuid4()}_{file_name}"
+            # ファイルを保存
             file_path = upload_dir / unique_filename
             
             # ファイルを保存
@@ -190,7 +197,7 @@ class FirebaseManager:
             
             # ローカルサーバーからアクセス可能なURL（実際のファイルへのエンドポイントを作成する必要あり）
             base_url = os.getenv("BASE_URL", "http://localhost:8000")
-            file_url = f"{base_url}/uploads/{unique_filename}"
+            file_url = f"{base_url}/pdf/uploads/{unique_filename}"
             
             logger.info(f"File saved locally at {file_path}, accessible at {file_url}")
             return file_url
