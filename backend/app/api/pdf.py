@@ -78,6 +78,89 @@ async def upload_pdf(
         logger.error(f"PDF アップロードエラー: {str(e)}")
         raise HTTPException(status_code=500, detail=f"アップロード中にエラーが発生しました: {str(e)}")
 
+@router.post("/pdf/import", response_model=PDF)
+async def import_pdf_from_url(
+    customer_id: str = Form(...),
+    source_url: str = Form(...),
+    file_name: Optional[str] = Form(None),
+    tag_id: Optional[str] = Form(None),
+    uploaded_by: Optional[str] = Form(None),
+    current_user: User = Depends(get_current_user)
+):
+    """URLからPDFファイルをインポートする（認証済みユーザーのみ）"""
+    try:
+        # 権限チェック: 管理者または同じ顧客のユーザーのみインポート可能
+        if current_user.role != UserRole.ADMIN and current_user.customer_id != customer_id:
+            logger.warning(f"不正アクセス: ユーザー {current_user.id} が顧客 {customer_id} のPDFをインポートしようとしました")
+            raise HTTPException(status_code=403, detail="この顧客のPDFをインポートする権限がありません")
+        
+        # URLからファイル名を自動抽出
+        if not file_name:
+            # ファイル名が指定されていない場合、URLから抽出を試みる
+            url_path = re.findall(r'/([^/]*)$', source_url)
+            if url_path and url_path[0] and '.' in url_path[0]:
+                file_name = url_path[0]
+                # クエリパラメータを削除
+                if '?' in file_name:
+                    file_name = file_name.split('?')[0]
+            else:
+                # 抽出できなかった場合はデフォルト名を使用
+                file_name = f"imported_pdf_{str(uuid.uuid4())[:8]}.pdf"
+        
+        # URLからファイルを取得
+        logger.info(f"PDFファイルをURLからダウンロード中: {source_url}")
+        response = requests.get(source_url, timeout=30)
+        response.raise_for_status()  # エラーがあれば例外を発生
+        
+        content_type = response.headers.get('Content-Type', 'application/pdf')
+        file_content = response.content
+        
+        # URLのコンテンツがPDFであることを確認
+        if 'application/pdf' not in content_type and not file_name.lower().endswith('.pdf'):
+            raise HTTPException(status_code=400, detail="URLはPDFファイルである必要があります")
+        
+        # Firebase Storageにファイルをアップロード
+        file_url = firebase_manager.upload_file(
+            file_data=file_content,
+            file_name=file_name,
+            content_type='application/pdf'
+        )
+        
+        # PDFのメタデータをFirestoreに保存
+        pdf_data = {
+            "customer_id": customer_id,
+            "file_name": file_name,
+            "uploaded_at": datetime.now(),
+            "uploaded_by": uploaded_by or current_user.id,  # アップロードしたユーザーIDを記録
+            "file_url": file_url,
+            "source_url": source_url  # 元URLを保存
+        }
+        
+        pdf_id = firebase_manager.add_document("pdfs", pdf_data)
+        
+        # タグが指定されている場合、タグとPDFの関連を追加
+        if tag_id:
+            logger.info(f"PDFとグループの関連を作成: PDF ID={pdf_id}, グループID={tag_id}")
+            relation_data = {
+                "pdf_id": pdf_id,
+                "tag_id": tag_id
+            }
+            relation_id = firebase_manager.add_document("pdf_group_relations", relation_data)
+            logger.info(f"関連作成完了: relation_id={relation_id}")
+        
+        return {
+            "id": pdf_id,
+            **pdf_data
+        }
+    except requests.RequestException as e:
+        logger.error(f"URL取得エラー: {str(e)}")
+        raise HTTPException(status_code=400, detail=f"URLからファイルを取得できませんでした: {str(e)}")
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"PDFインポートエラー: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"インポート中にエラーが発生しました: {str(e)}")
+
 @router.get("/pdf/list", response_model=List[PDF])
 async def list_pdfs(current_user: User = Depends(get_current_user)):
     """アップロード済みのPDFファイル一覧を取得する（権限に基づいてフィルタリング）"""
