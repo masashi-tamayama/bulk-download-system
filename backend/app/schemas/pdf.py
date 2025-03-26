@@ -18,8 +18,9 @@ class PDFGroup(BaseModel):
     created_by: Optional[str] = Field(None, description="作成者ID")
 
 class PDFGroupCreate(BaseModel):
-    group_name: str
-    tags: List[str] = []
+    group_name: str = Field(..., description="グループ名")
+    tags: List[str] = Field(default=[], description="タグリスト")
+    customer_id: Optional[str] = Field(None, description="顧客ID")
 
 class PDF(PDFBase):
     id: str = Field(..., description="PDF ID")

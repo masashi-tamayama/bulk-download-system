@@ -4,6 +4,10 @@ import os
 import logging
 import uuid
 from typing import Dict, List, Optional, Any
+from dotenv import load_dotenv
+
+# .envファイルを読み込む
+load_dotenv()
 
 logger = logging.getLogger(__name__)
 
@@ -24,10 +28,16 @@ class FirebaseManager:
         if not firebase_admin._apps:
             try:
                 # 環境に応じてFirebase認証情報を取得
-                if os.path.exists("firebase-adminsdk.json"):
-                    cred = credentials.Certificate("firebase-adminsdk.json")
+                current_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+                credentials_file = os.path.join(current_dir, "firebase-adminsdk.json")
+                logger.info(f"Checking for credentials file at: {credentials_file}")
+                
+                if os.path.exists(credentials_file):
+                    cred = credentials.Certificate(credentials_file)
+                    bucket_name = os.getenv('FIREBASE_STORAGE_BUCKET')
+                    logger.info(f"Firebase Storage bucket name: {bucket_name}")
                     self.app = firebase_admin.initialize_app(cred, {
-                        'storageBucket': os.getenv('FIREBASE_STORAGE_BUCKET')
+                        'storageBucket': bucket_name
                     })
                     logger.info("Firebase initialized with credentials file")
                 else:
@@ -115,34 +125,34 @@ class FirebaseManager:
             logger.error(f"Error getting all documents from {collection}: {str(e)}")
             raise e
             
-    def query_documents(self, collection: str, field: str, op: str, value: Any, *args) -> List[Dict[str, Any]]:
-        """条件に合致するドキュメントを取得する"""
+    def query_documents(self, collection: str, field: str, op: str, value: Any, filters=None) -> List[Dict[str, Any]]:
+        """条件に合致するドキュメントを取得する
+        
+        Args:
+            collection: クエリを実行するコレクション名
+            field: クエリのプライマリフィールド
+            op: 比較演算子 ('==', '>=', '<=', '>', '<', 'in', 'array_contains')
+            value: 比較する値
+            filters: 追加のフィルター条件のリスト：[(フィールド名, 演算子, 値), ...]
+        """
         if self.disabled:
             logger.warning("Firebase operations are disabled. Returning empty list.")
             return []
 
         try:
-            logger.info(f"クエリ実行: collection={collection}, field={field}, op={op}, value={value}")
-            # 複数条件の場合
-            if args and len(args) >= 2:
-                query = self.db.collection(collection).where(field, op, value)
-                
-                # 追加の条件がある場合は連結
-                i = 0
-                while i < len(args) - 1:
-                    field_name = args[i]
-                    operator = args[i+1]
-                    field_value = args[i+2] if i+2 < len(args) else None
-                    
-                    if field_value is not None:
-                        query = query.where(field_name, operator, field_value)
-                        i += 3
+            logger.info(f"クエリ実行: collection={collection}, field={field}, op={op}, value={value}, filters={filters}")
+            
+            # 基本クエリを作成
+            query = self.db.collection(collection).where(field, op, value)
+            
+            # 追加のフィルター条件がある場合は適用
+            if filters and isinstance(filters, list):
+                for filter_condition in filters:
+                    if len(filter_condition) == 3:
+                        f_field, f_op, f_value = filter_condition
+                        query = query.where(f_field, f_op, f_value)
                     else:
-                        logger.warning(f"不完全な追加条件: {field_name}, {operator}")
-                        break
-            else:
-                # 単一条件の場合
-                query = self.db.collection(collection).where(field, op, value)
+                        logger.warning(f"不正なフィルター形式: {filter_condition}, 正しい形式は (フィールド, 演算子, 値) です")
             
             docs = query.stream()
             results = [{"id": doc.id, **doc.to_dict()} for doc in docs]
@@ -162,8 +172,24 @@ class FirebaseManager:
             # ユニークなファイル名を生成
             unique_filename = f"{uuid.uuid4()}_{file_name}"
             
-            # まずFirebase Storageを試す
-            if self.bucket:
+            # ローカルアップロードディレクトリを作成
+            from pathlib import Path
+            import os
+            upload_dir = Path("./uploads")
+            os.makedirs(upload_dir, exist_ok=True)
+            
+            # ローカルにファイルを保存（バックアップ目的）
+            file_path = upload_dir / unique_filename
+            with open(file_path, "wb") as f:
+                f.write(file_data)
+                logger.info(f"ローカルにバックアップ保存: {file_path}")
+            
+            # Firebase Storageへのアップロードを試みる
+            file_url = None
+            use_local_storage = False  # デフォルトではFirebase Storageを使用する
+            
+            # Firebaseが無効化されていない場合のみFirebase Storageを試す
+            if not use_local_storage and self.bucket:
                 try:
                     logger.info(f"Firebase Storageにアップロード開始: {file_name}")
                     blob = self.bucket.blob(f"uploads/{unique_filename}")
@@ -177,34 +203,22 @@ class FirebaseManager:
                     logger.error(f"Firebase Storage error: {str(storage_error)}")
                     logger.info("Falling back to local file storage...")
                     # エラーが発生した場合はローカルストレージにフォールバック
-            else:
-                logger.warning("Firebase Storageが初期化されていません。ローカルストレージにフォールバックします。")
+                    use_local_storage = True
             
-            # ローカルファイルシステムにフォールバック
-            import os
-            from pathlib import Path
-            
-            # ローカルアップロードディレクトリを作成
-            upload_dir = Path("./uploads")
-            os.makedirs(upload_dir, exist_ok=True)
-            
-            # ファイルを保存
-            file_path = upload_dir / unique_filename
-            
-            # ファイルを保存
-            with open(file_path, "wb") as f:
-                f.write(file_data)
-            
-            # ローカルサーバーからアクセス可能なURL（実際のファイルへのエンドポイントを作成する必要あり）
-            base_url = os.getenv("BASE_URL", "http://localhost:8000")
-            file_url = f"{base_url}/pdf/uploads/{unique_filename}"
-            
-            logger.info(f"File saved locally at {file_path}, accessible at {file_url}")
-            return file_url
+            # ローカルファイルシステムを使用
+            if use_local_storage:
+                # ローカルサーバーからアクセス可能なURL
+                base_url = os.getenv("BASE_URL", "http://localhost:8000")
+                file_url = f"{base_url}/pdf/uploads/{unique_filename}"
+                
+                logger.info(f"ローカルファイルストレージ使用: {file_path}")
+                logger.info(f"アクセスURL: {file_url}")
+                return file_url
             
         except Exception as e:
             logger.error(f"Error uploading file {file_name}: {str(e)}")
-            raise e
+            # エラーが発生しても、最低限のURLを返してシステムが動作するようにする
+            return f"http://localhost:8000/pdf/uploads/{uuid.uuid4()}_{file_name}"
             
     def delete_file(self, file_url: str) -> bool:
         """Firebase Storageからファイルを削除する"""

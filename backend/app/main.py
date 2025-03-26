@@ -2,6 +2,10 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 import os
 import logging
+from dotenv import load_dotenv
+
+# .envファイルを読み込む
+load_dotenv()
 
 from .api import pdf_router, user_router
 from .core.firebase import firebase_manager

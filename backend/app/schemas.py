@@ -57,6 +57,7 @@ class PDFGroup(BaseModel):
 class PDFGroupCreate(BaseModel):
     group_name: str
     tags: List[str] = []
+    customer_id: Optional[str] = None  # 顧客IDフィールドを追加
 
 class PDFGroupRelation(BaseModel):
     pdf_id: str
