@@ -5,6 +5,7 @@ import logging
 import uuid
 from typing import Dict, List, Optional, Any
 from dotenv import load_dotenv
+import urllib.parse
 
 # .envファイルを読み込む
 load_dotenv()
@@ -32,27 +33,45 @@ class FirebaseManager:
                 credentials_file = os.path.join(current_dir, "firebase-adminsdk.json")
                 logger.info(f"Checking for credentials file at: {credentials_file}")
                 
+                # バケット名を取得
+                bucket_name = os.getenv('FIREBASE_STORAGE_BUCKET')
+                logger.info(f"Firebase Storage bucket name: {bucket_name}")
+                
+                if not bucket_name:
+                    logger.error("Firebase Storage bucket name is not set in environment variables")
+                    raise ValueError("FIREBASE_STORAGE_BUCKET environment variable is required")
+                
                 if os.path.exists(credentials_file):
                     cred = credentials.Certificate(credentials_file)
-                    bucket_name = os.getenv('FIREBASE_STORAGE_BUCKET')
-                    logger.info(f"Firebase Storage bucket name: {bucket_name}")
                     self.app = firebase_admin.initialize_app(cred, {
                         'storageBucket': bucket_name
                     })
-                    logger.info("Firebase initialized with credentials file")
+                    logger.info(f"Firebase initialized with credentials file and bucket: {bucket_name}")
                 else:
-                    self.app = firebase_admin.initialize_app()
-                    logger.info("Firebase initialized with default credentials")
+                    # デフォルト認証情報でも必ずバケット名を指定
+                    self.app = firebase_admin.initialize_app(None, {
+                        'storageBucket': bucket_name
+                    })
+                    logger.info(f"Firebase initialized with default credentials and bucket: {bucket_name}")
             except Exception as e:
                 logger.error(f"Firebase initialization failed: {str(e)}")
                 raise e
         
-        self.db = firestore.client()
-        self.bucket = None
+        # Firestoreクライアントを初期化
+        try:
+            self.db = firestore.client()
+            logger.info("Firestore client initialized successfully")
+        except Exception as e:
+            logger.error(f"Firestore initialization failed: {str(e)}")
+            self.db = None
+        
+        # Storageバケットを初期化
         try:
             self.bucket = storage.bucket()
+            logger.info(f"Firebase Storage bucket initialized: {self.bucket.name}")
         except Exception as e:
             logger.error(f"Firebase Storage initialization failed: {str(e)}")
+            self.bucket = None
             
     def add_document(self, collection: str, data: Dict[str, Any]) -> str:
         """Firestoreにドキュメントを追加する"""
@@ -163,7 +182,7 @@ class FirebaseManager:
             raise e
             
     def upload_file(self, file_data: bytes, file_name: str, content_type: str) -> str:
-        """Firebase Storageにファイルをアップロードする（Firebase設定エラー時はローカルファイルシステム使用）"""
+        """Firebase Storageにファイルをアップロードする"""
         if self.disabled:
             logger.warning("Firebase operations are disabled. Returning mock URL.")
             return f"https://mockurl.example.com/uploads/{uuid.uuid4()}_{file_name}"
@@ -172,24 +191,8 @@ class FirebaseManager:
             # ユニークなファイル名を生成
             unique_filename = f"{uuid.uuid4()}_{file_name}"
             
-            # ローカルアップロードディレクトリを作成
-            from pathlib import Path
-            import os
-            upload_dir = Path("./uploads")
-            os.makedirs(upload_dir, exist_ok=True)
-            
-            # ローカルにファイルを保存（バックアップ目的）
-            file_path = upload_dir / unique_filename
-            with open(file_path, "wb") as f:
-                f.write(file_data)
-                logger.info(f"ローカルにバックアップ保存: {file_path}")
-            
             # Firebase Storageへのアップロードを試みる
-            file_url = None
-            use_local_storage = False  # デフォルトではFirebase Storageを使用する
-            
-            # Firebaseが無効化されていない場合のみFirebase Storageを試す
-            if not use_local_storage and self.bucket:
+            if self.bucket:
                 try:
                     logger.info(f"Firebase Storageにアップロード開始: {file_name}")
                     blob = self.bucket.blob(f"uploads/{unique_filename}")
@@ -201,24 +204,15 @@ class FirebaseManager:
                     return public_url
                 except Exception as storage_error:
                     logger.error(f"Firebase Storage error: {str(storage_error)}")
-                    logger.info("Falling back to local file storage...")
-                    # エラーが発生した場合はローカルストレージにフォールバック
-                    use_local_storage = True
-            
-            # ローカルファイルシステムを使用
-            if use_local_storage:
-                # ローカルサーバーからアクセス可能なURL
-                base_url = os.getenv("BASE_URL", "http://localhost:8000")
-                file_url = f"{base_url}/pdf/uploads/{unique_filename}"
-                
-                logger.info(f"ローカルファイルストレージ使用: {file_path}")
-                logger.info(f"アクセスURL: {file_url}")
-                return file_url
+                    # Firebase Storageが失敗した場合はエラーを返す
+                    raise storage_error
+            else:
+                logger.error("Firebase Storage bucket is not available")
+                raise Exception("Firebase Storage is not initialized")
             
         except Exception as e:
             logger.error(f"Error uploading file {file_name}: {str(e)}")
-            # エラーが発生しても、最低限のURLを返してシステムが動作するようにする
-            return f"http://localhost:8000/pdf/uploads/{uuid.uuid4()}_{file_name}"
+            raise e
             
     def delete_file(self, file_url: str) -> bool:
         """Firebase Storageからファイルを削除する"""
@@ -238,6 +232,83 @@ class FirebaseManager:
         except Exception as e:
             logger.error(f"Error deleting file {file_url} from Firebase Storage: {str(e)}")
             raise e
+
+    def download_file(self, file_url: str) -> Optional[bytes]:
+        """Firebase Storageからファイルをダウンロードしてバイトデータとして返す"""
+        if self.disabled:
+            logger.warning("Firebase operations are disabled. Returning None.")
+            return None
+
+        try:
+            if not self.bucket:
+                logger.error("Firebase Storage bucket is not initialized")
+                return None
+                
+            # URLからパスを取得
+            if "firebasestorage.googleapis.com" in file_url:
+                # Firebase Storage URLからパスを抽出する
+                try:
+                    # 例: https://firebasestorage.googleapis.com/v0/b/bucket-name/o/uploads%2Ffile.pdf?alt=media
+                    file_path = file_url.split("/o/")[1].split("?")[0].replace("%2F", "/")
+                    logger.info(f"抽出されたファイルパス: {file_path}")
+                except Exception as e:
+                    logger.error(f"URLからファイルパス抽出エラー: {str(e)}")
+                    return None
+            elif "storage.googleapis.com" in file_url:
+                # 新形式のStorage URLからパスを抽出
+                try:
+                    # 例: https://storage.googleapis.com/bucket-name.firebasestorage.app/uploads/uuid_file.pdf
+                    # バケット名の後のパスを取得
+                    parts = file_url.split(".firebasestorage.app/")
+                    if len(parts) > 1:
+                        file_path = parts[1]  # uploads/uuid_file.pdf
+                        logger.info(f"storage.googleapis.com形式から抽出されたファイルパス: {file_path}")
+                    else:
+                        # 別の方法で試行
+                        parts = file_url.split("/uploads/")
+                        if len(parts) > 1:
+                            file_path = "uploads/" + parts[1]
+                            logger.info(f"別の方法でのパス抽出: {file_path}")
+                        else:
+                            logger.error(f"URLからファイルパスを抽出できません: {file_url}")
+                            return None
+                except Exception as e:
+                    logger.error(f"storage.googleapis.com形式のURLからファイルパス抽出エラー: {str(e)}")
+                    return None
+            else:
+                # すでにファイルパスとして渡された場合はそのまま使用
+                file_path = file_url
+                
+            # BlobをSDKから直接取得
+            logger.info(f"Firebase Storageからファイル取得を試行: {file_path}")
+            blob = self.bucket.blob(file_path)
+            
+            # blobが存在するか確認
+            if not blob.exists():
+                logger.error(f"Firebase Storageにファイルが存在しません: {file_path}")
+                
+                # もしuploadsディレクトリが指定されていなければ、自動的に追加して再試行
+                if not file_path.startswith('uploads/'):
+                    alt_path = f"uploads/{file_path}"
+                    logger.info(f"代替パスで再試行: {alt_path}")
+                    blob = self.bucket.blob(alt_path)
+                    if not blob.exists():
+                        logger.error(f"代替パスでもファイルが見つかりません: {alt_path}")
+                        return None
+                else:
+                    return None
+                
+            # ファイルをダウンロード
+            content = blob.download_as_bytes()
+            content_length = len(content)
+            logger.info(f"Firebase Storageからファイル取得成功: {file_path}, サイズ={content_length}バイト")
+            return content
+            
+        except Exception as e:
+            logger.error(f"Firebase Storageからのファイル取得エラー: {str(e)}, URL={file_url}")
+            import traceback
+            logger.error(traceback.format_exc())
+            return None
 
 # シングルトンインスタンス
 firebase_manager = FirebaseManager() 

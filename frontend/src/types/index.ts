@@ -6,6 +6,7 @@ export interface PDF {
   uploaded_at: string;
   file_url: string;
   uploaded_by?: string;
+  source_url?: string; // 元URL
 }
 
 export interface PDFGroup {

@@ -5,6 +5,7 @@ from datetime import datetime
 class PDFBase(BaseModel):
     customer_id: str = Field(..., description="顧客ID")
     file_name: str = Field(..., description="ファイル名")
+    source_url: Optional[str] = Field(None, description="PDF元URL")
 
 class PDFCreate(PDFBase):
     pass
