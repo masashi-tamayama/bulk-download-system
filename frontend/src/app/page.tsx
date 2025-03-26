@@ -53,15 +53,28 @@ export default function Home() {
         <div className="bg-white rounded-lg shadow-md p-6 border border-gray-200 md:col-span-2">
           <h2 className="text-2xl font-semibold mb-4">利用案内</h2>
           <div className="prose">
-            <p>
-              一括ダウンロードシステムでは、PDFファイルをグループ化して管理し、
-              ユーザー情報を入力するだけで簡単に一括ダウンロードができます。
-            </p>
-            <ol className="list-decimal pl-5 mt-3 space-y-1">
-              <li>管理者がPDFファイルをアップロード</li>
-              <li>ファイルをグループ化して整理</li>
-              <li>公開用リンクをユーザーに共有</li>
-              <li>ユーザーは情報を入力して一括ダウンロード</li>
+            <h3 className="font-semibold text-lg mt-3 mb-2">（管理者操作）</h3>
+            <ol className="list-decimal pl-5 mt-3 space-y-3">
+              <li>
+                <strong>ユーザー管理ページ</strong>
+                <p className="mt-1">新規顧客登録に会社名入力→顧客を登録を押下</p>
+              </li>
+              <li>
+                <strong>グループ管理ページ</strong>
+                <p className="mt-1">新規グループ作成→グループ名入力→顧客選択→グループを作成ボタン押下</p>
+              </li>
+              <li>
+                <strong>PDFアップロードページ（URLからインポート）</strong>
+                <p className="mt-1">URLからインポートを選択→顧客を選択→グループを選択→PDFのURLを入力（ファイル名は自動入力）→URLからインポートボタン押下→PDFファイル一覧に表示</p>
+              </li>
+              <li>
+                <strong>グループ管理ページ</strong>
+                <p className="mt-1">下部右の詳細ボタン押下→PDFファイルの関連付けが選択可の場合は押下して関連付けを行う→下部の関連PDFファイルが表示→これがダウンロードされます。</p>
+              </li>
+              <li>
+                <strong>ダウンロードページ（管理者・一般ユーザー）</strong>
+                <p className="mt-1">ダウンロード可能なグループを選択して押下→グループと利用可能なファイルを確認して一括ダウンロードボタンを押下</p>
+              </li>
             </ol>
           </div>
         </div>

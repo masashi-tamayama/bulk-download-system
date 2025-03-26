@@ -55,4 +55,5 @@ firebase-adminsdk.json
 
 # OS関連
 .DS_Store
-Thumbs.db 
+Thumbs.db backend/venv/
+backend/uploads/

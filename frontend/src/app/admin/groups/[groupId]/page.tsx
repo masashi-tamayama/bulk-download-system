@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { pdfApi, userApi } from '@/lib/api';
 import { PDFGroup, PDF, Customer } from '@/types';
@@ -9,19 +9,30 @@ import DisplayID from '@/components/DisplayID';
 
 // PDFとグループを関連付けるコンポーネント
 const PDFRelationSection = ({ groupId }: { groupId: string }) => {
-  const [pdfs, setPdfs] = useState<PDF[]>([]);
+  const [allPdfs, setAllPdfs] = useState<PDF[]>([]);
+  const [relatedPdfIds, setRelatedPdfIds] = useState<Set<string>>(new Set());
   const [selectedPdfId, setSelectedPdfId] = useState('');
   const [loading, setLoading] = useState(false);
   const [loadingPdfs, setLoadingPdfs] = useState(true);
   const [message, setMessage] = useState({ text: '', type: '' });
 
   useEffect(() => {
-    // 利用可能なPDFを取得
+    // 利用可能なPDFとグループに関連付けられたPDFを取得
     const fetchPdfs = async () => {
       try {
         setLoadingPdfs(true);
+        // すべてのPDFを取得
         const pdfList = await pdfApi.list();
-        setPdfs(pdfList);
+        setAllPdfs(pdfList);
+        
+        // このグループに既に関連付けられているPDFを取得
+        const relatedPdfs = await pdfApi.listByGroup(groupId);
+        
+        // 関連付け済みのPDF IDをセットに保存
+        const relatedIds = new Set(relatedPdfs.map(pdf => pdf.id));
+        setRelatedPdfIds(relatedIds);
+        
+        console.log(`全PDFファイル: ${pdfList.length}件, 関連付け済み: ${relatedIds.size}件`);
       } catch (error) {
         console.error('PDFリスト取得エラー:', error);
       } finally {
@@ -30,7 +41,12 @@ const PDFRelationSection = ({ groupId }: { groupId: string }) => {
     };
 
     fetchPdfs();
-  }, []);
+  }, [groupId]);
+
+  // 選択可能なPDF（まだ関連付けられていないPDF）
+  const availablePdfs = useMemo(() => {
+    return allPdfs.filter(pdf => !relatedPdfIds.has(pdf.id));
+  }, [allPdfs, relatedPdfIds]);
 
   const handleRelation = async () => {
     if (!selectedPdfId) {
@@ -46,13 +62,42 @@ const PDFRelationSection = ({ groupId }: { groupId: string }) => {
       setMessage({ text: 'PDFを関連付けました', type: 'success' });
       setSelectedPdfId('');
       
-      // 成功後、1秒待ってページをリロード
+      // 関連付け済みのIDに追加
+      setRelatedPdfIds(prev => new Set([...prev, selectedPdfId]));
+      
+      // 成功後、3秒待ってからページをリロード
       setTimeout(() => {
         window.location.reload();
-      }, 1000);
+      }, 3000);
     } catch (error) {
       console.error('関連付けエラー:', error);
-      setMessage({ text: `エラー: ${error instanceof Error ? error.message : '不明なエラー'}`, type: 'error' });
+      
+      // エラーメッセージを判別
+      let errorMessage = '不明なエラー';
+      
+      if (error instanceof Error) {
+        errorMessage = error.message;
+        
+        // APIエラーレスポンスからの詳細なメッセージを取得
+        if ('detailedMessage' in error) {
+          errorMessage = (error as any).detailedMessage;
+        }
+        
+        // 特定のエラーステータスコードを処理
+        if ('response' in error && (error as any).response) {
+          const status = (error as any).response.status;
+          
+          if (status === 422) {
+            errorMessage = 'このPDFは既にグループに関連付けられています';
+          } else if (status === 404) {
+            errorMessage = 'PDFまたはグループが見つかりません';
+          } else if (status === 403) {
+            errorMessage = 'この操作を行う権限がありません';
+          }
+        }
+      }
+      
+      setMessage({ text: `エラー: ${errorMessage}`, type: 'error' });
     } finally {
       setLoading(false);
     }
@@ -73,6 +118,8 @@ const PDFRelationSection = ({ groupId }: { groupId: string }) => {
       <div className="flex flex-col md:flex-row gap-4">
         {loadingPdfs ? (
           <p className="text-gray-500">PDFリスト読み込み中...</p>
+        ) : availablePdfs.length === 0 ? (
+          <p className="text-gray-500">関連付け可能なPDFファイルがありません。新しいPDFをアップロードしてください。</p>
         ) : (
           <>
             <select
@@ -82,7 +129,7 @@ const PDFRelationSection = ({ groupId }: { groupId: string }) => {
               disabled={loading}
             >
               <option value="">PDFを選択してください</option>
-              {pdfs.map(pdf => (
+              {availablePdfs.map(pdf => (
                 <option key={pdf.id} value={pdf.id}>
                   {decodeURIComponent(pdf.file_name)}
                 </option>

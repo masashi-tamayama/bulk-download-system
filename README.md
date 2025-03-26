@@ -4,8 +4,9 @@
 複数のウェブサイトから資料などをダウンロードする際に、一つずつダウンロードするのではなく、
 まとめて管理し後から一括でダウンロードできるシステムです。
 
-## 機能
+## 主な機能
 - PDFや資料のアップロード機能（管理者用）
+- **NEW!** URLからPDFを直接インポートする機能
 - タグによるPDFのグループ管理
 - 公開用ダウンロードリンク生成
 - ユーザー情報入力後の一括ダウンロード
@@ -16,7 +17,25 @@
 - フロントエンド: React (Next.js)
 - データベース: Firebase (Firestore)
 - ファイル保存: Firebase Storage
-- 環境構築: Docker
+- 環境構築: Docker（オプション）
+
+## システムの使い方
+
+### 管理者操作
+1. **ユーザー管理ページ**
+   - 新規顧客登録に会社名入力→顧客を登録を押下
+
+2. **グループ管理ページ**
+   - 新規グループ作成→グループ名入力→顧客選択→グループを作成ボタン押下
+
+3. **PDFアップロードページ（URLからインポート）**
+   - URLからインポートを選択→顧客を選択→グループを選択→PDFのURLを入力（ファイル名は自動入力）→URLからインポートボタン押下→PDFファイル一覧に表示
+
+4. **グループ管理ページ**
+   - 下部右の詳細ボタン押下→PDFファイルの関連付けが選択可の場合は押下して関連付けを行う→下部の関連PDFファイルが表示→これがダウンロードされます。
+
+5. **ダウンロードページ（管理者・一般ユーザー）**
+   - ダウンロード可能なグループを選択して押下→グループと利用可能なファイルを確認して一括ダウンロードボタンを押下
 
 ## データベース構成
 
@@ -37,6 +56,7 @@
 - アップロード日
 - ファイル
 - ID
+- ソースURL（新機能）
 
 ### PDFグループ管理
 - グループID
@@ -53,12 +73,13 @@
 
 ## 環境構築ガイド
 
-### 前提条件
-- Docker Desktop (Windows/Mac)または Docker + Docker Compose (Linux)がインストール済みであること
-- 最小システム要件：4GB以上のメモリと2コア以上のCPU
-- 推奨：8GB以上のメモリと4コア以上のCPU
+### 方法1: ローカル開発環境のセットアップ（Docker不要）
 
-### 開発環境のセットアップ手順
+#### 前提条件
+- Node.js（v18以上）がインストールされていること
+- Python（v3.9以上）がインストールされていること
+- npm（Node.jsに付属）
+- pip（Pythonに付属）
 
 #### 1. リポジトリのクローン
 ```bash
@@ -98,16 +119,62 @@ NEXT_PUBLIC_API_URL=http://localhost:8000
 FIREBASE_DISABLED=true
 ```
 
-#### 3. Docker コンテナのビルドと起動
+#### 3. バックエンドのセットアップ
+```bash
+cd backend
 
-##### 3.1 Docker イメージの直接プル（認証エラー回避のため）
+# Python仮想環境を作成（任意だが推奨）
+python -m venv venv
+
+# 仮想環境を有効化
+# Windowsの場合:
+venv\Scripts\activate
+# macOS/Linuxの場合:
+source venv/bin/activate
+
+# 依存関係のインストール
+pip install -r requirements.txt
+
+# バックエンドの起動
+python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+```
+
+#### 4. フロントエンドのセットアップ (新しいターミナルで)
+```bash
+cd frontend
+
+# 依存関係のインストール
+npm install
+
+# 開発サーバーの起動
+npm run dev
+```
+
+#### 5. アプリケーションへのアクセス
+- フロントエンド: [http://localhost:3000](http://localhost:3000)
+- バックエンドAPI: [http://localhost:8000](http://localhost:8000)
+- APIドキュメント: [http://localhost:8000/docs](http://localhost:8000/docs)
+
+### 方法2: Docker を使用した環境構築
+
+#### 前提条件
+- Docker Desktop (Windows/Mac)または Docker + Docker Compose (Linux)がインストール済みであること
+- 最小システム要件：4GB以上のメモリと2コア以上のCPU
+- 推奨：8GB以上のメモリと4コア以上のCPU
+
+#### 1. リポジトリのクローンと環境変数の設定
+方法1の手順1と2と同じです。
+
+#### 2. Docker コンテナのビルドと起動
+
+##### 2.1 Docker イメージの直接プル（認証エラー回避のため）
 まず、ビルドエラーを回避するために必要なベースイメージを直接プルします：
 ```bash
 docker pull python:3.9-slim-buster
 docker pull node:18-alpine
 ```
 
-##### 3.2 アプリケーションのビルドと起動
+##### 2.2 アプリケーションのビルドと起動
 ```bash
 # Dockerイメージをビルド
 docker-compose build
@@ -116,79 +183,35 @@ docker-compose build
 docker-compose up -d
 ```
 
-#### 4. アプリケーションへのアクセス
-
-- フロントエンド: [http://localhost:3000](http://localhost:3000)
-- バックエンドAPI: [http://localhost:8000](http://localhost:8000)
-- APIドキュメント: [http://localhost:8000/docs](http://localhost:8000/docs)
-
-#### 5. 動作確認
-バックエンドの健全性を確認：
-```bash
-curl http://localhost:8000/health
-```
-
-正常に動作していれば、以下のような応答があります：
-```json
-{
-  "status": "ok",
-  "firebase": "disabled"  // または "connected"（Firebase有効時）
-}
-```
-
-### コンテナの操作
-
-#### コンテナの停止
-```bash
-docker-compose down
-```
-
-#### ログの確認
-```bash
-# すべてのコンテナのログを表示
-docker-compose logs
-
-# フロントエンドのログのみ表示
-docker-compose logs frontend
-
-# バックエンドのログのみ表示
-docker-compose logs backend
-
-# ログをリアルタイムで追跡（-fオプション）
-docker-compose logs -f
-```
-
-#### コンテナ内でのコマンド実行
-```bash
-# バックエンドコンテナでPythonコマンドを実行
-docker-compose exec backend python -m app.main
-
-# フロントエンドコンテナでnpmコマンドを実行
-docker-compose exec frontend npm run lint
-```
+#### 3. アプリケーションへのアクセス
+方法1の手順5と同じです。
 
 ### トラブルシューティング
 
-#### Docker認証エラー
-`failed to solve: rpc error: code = Unknown desc = error getting credentials`というエラーが表示される場合：
-
+#### バックエンドの起動エラー
+`ModuleNotFoundError: No module named 'xxx'`というエラーが表示される場合：
 ```bash
-# 必要なイメージを直接プル
-docker pull python:3.9-slim-buster
-docker pull node:18-alpine
+pip install -r requirements.txt
 ```
 
-#### フロントエンドのビルドエラー
-`sh: next: not found`というエラーが表示される場合：
-
+#### フロントエンドの起動エラー
+`Module not found: Error: Can't resolve 'xxx'`というエラーが表示される場合：
 ```bash
-# フロントエンドコンテナを再ビルド
-docker-compose build frontend
-docker-compose up -d
+npm install
 ```
 
 #### Firebaseの初期化エラー
 Firebase SDKの初期化に関するエラーが発生する場合は、`FIREBASE_DISABLED=true`を環境変数に追加してFirebaseをバイパスできます。
+
+#### ポートが既に使用されているエラー
+`Address already in use`エラーが表示される場合は、別のポートを指定してみてください：
+```bash
+# バックエンドの場合
+python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8001
+
+# フロントエンドの場合（package.jsonの設定を変更）
+"dev": "next dev -p 3001"
+```
 
 ## ディレクトリ構成
 

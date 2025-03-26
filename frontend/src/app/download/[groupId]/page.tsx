@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, FormEvent } from 'react';
 import { pdfApi, userApi } from '@/lib/api';
 import { PDF, PDFGroup, DownloadRequest, Customer } from '@/types';
 import { useParams } from 'next/navigation';
@@ -9,6 +9,32 @@ import { useAuth } from '@/contexts/AuthContext';
 // グループIDのパラメータ型を定義
 type DownloadPageParams = {
   groupId: string;
+};
+
+// ダウンロード中のステータスを示すインジケーターコンポーネント
+const DownloadStatusIndicator = ({ status, message }: { status: string, message: string }) => {
+  if (status === 'idle') return null;
+  
+  return (
+    <div className="mt-4 p-4 border rounded bg-blue-50">
+      <div className="flex items-center">
+        {status === 'loading' ? (
+          <div className="mr-3 h-5 w-5 rounded-full border-2 border-blue-600 border-t-transparent animate-spin"></div>
+        ) : status === 'success' ? (
+          <svg className="w-5 h-5 mr-3 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"></path>
+          </svg>
+        ) : (
+          <svg className="w-5 h-5 mr-3 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"></path>
+          </svg>
+        )}
+        <p className={`text-sm ${status === 'error' ? 'text-red-700' : status === 'success' ? 'text-green-700' : 'text-blue-700'}`}>
+          {message}
+        </p>
+      </div>
+    </div>
+  );
 };
 
 export default function DownloadPage() {
@@ -21,7 +47,7 @@ export default function DownloadPage() {
   const [group, setGroup] = useState<PDFGroup | null>(null);
   const [pdfs, setPdfs] = useState<PDF[]>([]);
   const [customer, setCustomer] = useState<Customer | null>(null);
-  const [downloadStatus, setDownloadStatus] = useState<{ [key: string]: 'pending' | 'downloading' | 'completed' | 'error' }>({});
+  const [downloadStatus, setDownloadStatus] = useState({ status: 'idle', message: '' });
   
   // ユーザー情報の状態
   const [submitting, setSubmitting] = useState(false);
@@ -63,48 +89,51 @@ export default function DownloadPage() {
   }, [groupId]);
 
   // フォーム送信を処理
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    setSubmitting(true);
-    setMessage({ text: '', type: '' });
-
+    
+    if (!currentUser) {
+      setError('ユーザー情報が取得できませんでした。');
+      return;
+    }
+    
     try {
-      // ダウンロード開始メッセージを表示
-      setMessage({
-        text: 'ダウンロードリクエストを処理中... 大きなファイルの場合は時間がかかることがあります。',
-        type: 'info'
-      });
+      setSubmitting(true);
+      setError('');
+      setMessage({ text: '', type: '' });
       
-      // 現在のユーザーIDを使用
-      const downloadUserId = currentUser?.uid || 'anonymous';
+      // ダウンロード処理中のステータスを表示
+      setDownloadStatus({ status: 'loading', message: 'ダウンロードリクエストを処理中...' });
       
+      // ダウンロードリクエストを送信
       const downloadRequest: DownloadRequest = {
-        user_id: downloadUserId,
+        user_id: currentUser.uid,
         tag_id: groupId
       };
-
+      
+      // バックエンドAPIでダウンロードリクエストを処理
       const response = await pdfApi.downloadPdfs(downloadRequest);
       
-      // PDFをダウンロード中であることを示すメッセージを表示
+      // ダウンロード処理完了後
+      setDownloadStatus({ status: 'success', message: `${response.pdf_count}件のファイルをダウンロード中...` });
+      
       setMessage({
-        text: `ダウンロードを開始しました。${response.pdf_count}個のファイルがあります。ブラウザのダウンロード状況を確認してください。`,
+        text: `ダウンロードが完了しました (${response.pdf_count} ファイル)。保存先を確認してください。`,
         type: 'success'
       });
-      
-    } catch (error) {
-      console.error('ダウンロードリクエストエラー詳細:', error);
-      
-      let errorMessage = '不明なエラー';
-      if (error instanceof Error) {
-        errorMessage = error.message;
-      }
-      
-      setMessage({
-        text: `ダウンロードリクエストに失敗しました。${errorMessage}`,
-        type: 'error'
-      });
+    } catch (error: any) {
+      console.error('ダウンロードエラー:', error);
+      setDownloadStatus({ status: 'error', message: error.message || 'ダウンロード処理中にエラーが発生しました。' });
+      setError(error.message || 'ダウンロード処理中にエラーが発生しました。');
     } finally {
       setSubmitting(false);
+      
+      // 成功時は5秒後にステータスをリセット
+      if (downloadStatus.status === 'success') {
+        setTimeout(() => {
+          setDownloadStatus({ status: 'idle', message: '' });
+        }, 5000);
+      }
     }
   };
 
@@ -149,12 +178,12 @@ export default function DownloadPage() {
   // グループとPDFの関連をデバッグ
   const handleDebugGroup = async () => {
     try {
-      const response = await fetch(`/api/pdf/group/${groupId}/debug`);
-      const data = await response.json();
-      console.log('グループデバッグ情報:', data);
+      // 直接fetchではなく、認証トークン付きのapiClientを使用する
+      const response = await pdfApi.debugGroup(groupId);
+      console.log('グループデバッグ情報:', response);
       
       setMessage({
-        text: `デバッグ情報: ${data.relations_count}件の関連、${data.pdf_files_count}件のPDF（詳細はコンソールを確認）`,
+        text: `デバッグ情報: ${response.relations_count}件の関連、${response.pdf_files_count}件のPDF（詳細はコンソールを確認）`,
         type: 'info'
       });
     } catch (error) {
@@ -227,18 +256,6 @@ export default function DownloadPage() {
             )}
           </div>
         </div>
-
-        {/* デバッグボタン - 開発環境でのみ表示 */}
-        {process.env.NODE_ENV === 'development' && (
-          <div className="mt-4 p-2 border-t pt-4">
-            <button
-              onClick={handleDebugGroup}
-              className="px-3 py-1 bg-gray-500 text-white rounded text-sm hover:bg-gray-600"
-            >
-              グループ情報をデバッグ
-            </button>
-          </div>
-        )}
       </div>
 
       {/* PDFファイル一覧 */}
@@ -254,13 +271,6 @@ export default function DownloadPage() {
               </div>
             ))}
           </div>
-          
-          <button
-            onClick={handleZipDownload}
-            className="mt-4 px-4 py-2 bg-green-500 text-white rounded hover:bg-green-600"
-          >
-            ZIPファイルとしてダウンロード
-          </button>
         </div>
       ) : (
         <p className="mb-8">このグループにはファイルがありません。</p>
@@ -287,6 +297,12 @@ export default function DownloadPage() {
             {submitting ? 'ダウンロード処理中...' : '一括ダウンロードする'}
           </button>
         </form>
+        
+        {/* ダウンロードステータスインジケーター */}
+        <DownloadStatusIndicator 
+          status={downloadStatus.status} 
+          message={downloadStatus.message} 
+        />
       </div>
     </div>
   );
