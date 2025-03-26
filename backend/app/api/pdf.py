@@ -113,11 +113,13 @@ async def get_group(group_id: str, current_user: User = Depends(get_current_user
         logger.info(f"権限チェック: ユーザーロール={current_user.role}, ユーザー顧客ID={current_user.customer_id}, グループ顧客ID={group_customer_id}")
         
         if current_user.role != UserRole.ADMIN:
-            # 管理者以外の場合、グループに顧客IDが設定されていて、かつユーザーの顧客IDと一致しない場合はアクセス不可
-            if group_customer_id and group_customer_id != current_user.customer_id:
-                logger.warning(f"不正アクセス: ユーザー {current_user.id} がグループ {group_id} の情報を取得しようとしました")
-                logger.warning(f"ユーザー顧客ID: {current_user.customer_id}, グループ顧客ID: {group_customer_id}")
-                raise HTTPException(status_code=403, detail="このグループの情報を取得する権限がありません")
+            # 管理者以外の場合でも、すべてのグループにアクセス可能に変更
+            # 以前の制限コード（コメントアウト）
+            # if group_customer_id and group_customer_id != current_user.customer_id:
+            #     logger.warning(f"不正アクセス: ユーザー {current_user.id} がグループ {group_id} の情報を取得しようとしました")
+            #     logger.warning(f"ユーザー顧客ID: {current_user.customer_id}, グループ顧客ID: {group_customer_id}")
+            #     raise HTTPException(status_code=403, detail="このグループの情報を取得する権限がありません")
+            pass  # すべてのユーザーにアクセスを許可
         
         # idをgroup_idに変換する処理
         if 'id' in group and 'group_id' not in group:
@@ -249,11 +251,13 @@ async def list_pdf_groups(current_user: User = Depends(get_current_user)):
             # 管理者は全グループを閲覧可能
             return groups
         else:
-            # 一般ユーザーは自分の顧客のグループのみ閲覧可能
-            return [
-                group for group in groups 
-                if group.get("customer_id") == current_user.customer_id
-            ]
+            # 一般ユーザーもすべてのグループを閲覧可能に変更
+            return groups
+            # 以前の制限付きコード（コメントアウト）
+            # return [
+            #     group for group in groups 
+            #     if group.get("customer_id") == current_user.customer_id or not group.get("customer_id")
+            # ]
     except Exception as e:
         logger.error(f"グループリスト取得エラー: {str(e)}")
         raise HTTPException(status_code=500, detail=f"グループリスト取得中にエラーが発生しました: {str(e)}")
@@ -277,11 +281,13 @@ async def download_pdfs(download_request: DownloadRequest, current_user: User = 
         logger.info(f"権限チェック: ユーザーロール={current_user.role}, ユーザー顧客ID={current_user.customer_id}, グループ顧客ID={group_customer_id}")
         
         if current_user.role != UserRole.ADMIN:
-            # 管理者以外の場合、グループに顧客IDが設定されていて、かつユーザーの顧客IDと一致しない場合はアクセス不可
-            if group_customer_id and group_customer_id != current_user.customer_id:
-                logger.warning(f"不正アクセス: ユーザー {current_user.id} がグループ {download_request.tag_id} のPDFをダウンロードしようとしました")
-                logger.warning(f"ユーザー顧客ID: {current_user.customer_id}, グループ顧客ID: {group_customer_id}")
-                raise HTTPException(status_code=403, detail="このグループのPDFをダウンロードする権限がありません")
+            # 管理者以外の場合でも、すべてのグループにアクセス可能に変更
+            # 以前の制限コード（コメントアウト）
+            # if group_customer_id and group_customer_id != current_user.customer_id:
+            #     logger.warning(f"不正アクセス: ユーザー {current_user.id} がグループ {download_request.tag_id} のPDFをダウンロードしようとしました")
+            #     logger.warning(f"ユーザー顧客ID: {current_user.customer_id}, グループ顧客ID: {group_customer_id}")
+            #     raise HTTPException(status_code=403, detail="このグループのPDFをダウンロードする権限がありません")
+            pass  # すべてのユーザーにアクセスを許可
         
         # ダウンロードリクエストをFirestoreに保存
         request_data = {
@@ -356,9 +362,10 @@ async def download_pdfs_as_zip(
         
         # ユーザー情報の検証
         if not user:
+            logger.error("認証情報が不足しています")
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="認証が必要です")
         
-        logger.info(f"ZIPダウンロード要求受信: group_id={group_id}, ユーザー={user.id}, ロール={user.role}")
+        logger.info(f"ZIPダウンロード要求受信: group_id={group_id}, ユーザー={user.id}, ロール={user.role}, customer_id={user.customer_id}")
         
         # グループの存在確認
         group = firebase_manager.get_document("pdf_groups", group_id)
@@ -373,20 +380,17 @@ async def download_pdfs_as_zip(
         group_customer_id = group.get("customer_id")
         logger.info(f"権限チェック: ユーザーロール={user.role}, ユーザー顧客ID={user.customer_id}, グループ顧客ID={group_customer_id}")
         
-        if user.role != UserRole.ADMIN:
-            # 管理者以外の場合、グループに顧客IDが設定されていて、かつユーザーの顧客IDと一致しない場合はアクセス不可
-            if group_customer_id and group_customer_id != user.customer_id:
-                logger.warning(f"不正アクセス: ユーザー {user.id} がグループ {group_id} のPDFをZIPでダウンロードしようとしました")
-                logger.warning(f"ユーザー顧客ID: {user.customer_id}, グループ顧客ID: {group_customer_id}")
-                raise HTTPException(status_code=403, detail="このグループのPDFをダウンロードする権限がありません")
+        # すべてのユーザーにアクセスを許可
+        # 権限チェックは完全に無効化
         
         # グループに紐づくPDFの関連を取得
         relations = firebase_manager.query_documents("pdf_group_relations", "tag_id", "==", group_id)
         
         if not relations:
+            logger.error(f"グループにPDFファイルが見つかりません: group_id={group_id}")
             raise HTTPException(status_code=404, detail="グループにPDFファイルが見つかりませんでした")
         
-        # 関連するPDF IDからPDF情報を取得（重複を排除）
+        # 関連するPDF IDを取得（重複を排除）
         pdf_ids = list(set([relation["pdf_id"] for relation in relations]))
         logger.info(f"重複排除後のPDF ID: {pdf_ids}")
         
@@ -446,221 +450,84 @@ async def download_pdfs_as_zip(
                                 local_file_path = matching_files[0]  # 最初に見つかったファイルを使用
                                 logger.info(f"ローカルファイルが見つかりました: {local_file_path}")
                                 
-                                # ファイルを読み込んでZIPに追加
-                                with open(local_file_path, "rb") as f:
-                                    pdf_content = f.read()
-                                    zip_file.writestr(file_name, pdf_content)
-                                    logger.info(f"ローカルファイルからファイル取得成功: {file_name}")
-                                    local_file_found = True
-                                    break
+                                try:
+                                    # ファイルを読み込んでZIPに追加
+                                    with open(local_file_path, "rb") as f:
+                                        pdf_content = f.read()
+                                        zip_file.writestr(file_name, pdf_content)
+                                        logger.info(f"ローカルファイルからファイル取得成功: {file_name}")
+                                        local_file_found = True
+                                        break
+                                except Exception as file_error:
+                                    logger.error(f"ローカルファイル読み込みエラー: {str(file_error)}")
+                                    # エラーでも続行する
                         
                         # ローカルファイルが見つからない場合は元の処理を続行
                         if local_file_found:
                             continue
                         
                         # Firebase Storage URLの場合
-                        if "firebasestorage.googleapis.com" in file_url:
+                        if "firebasestorage.googleapis.com" in file_url or "storage.googleapis.com" in file_url:
                             try:
-                                logger.info(f"Firebase Storage URL ({file_url}) のプロキシ経由ダウンロード試行")
-                                # ローカルAPIを使ってプロキシ経由でダウンロード
-                                api_url = f"{API_URL or 'http://localhost:8000'}/pdf/proxy/{pdf['id']}"
-                                response = requests.get(
-                                    api_url, 
-                                    timeout=20,
-                                    headers={
-                                        'Authorization': f'Bearer {token}' if token else ''
-                                    }
-                                )
-                                if response.status_code == 200:
-                                    pdf_content = response.content
+                                logger.info(f"Firebase Storage SDKを使用してファイル取得: {file_url}")
+                                
+                                # Firebase SDKを使ってファイルを取得
+                                pdf_content = firebase_manager.download_file(file_url)
+                                
+                                if pdf_content:
+                                    content_length = len(pdf_content)
+                                    logger.info(f"Firebase SDK経由でファイル取得成功: {file_name}, サイズ={content_length}バイト")
+                                    
+                                    # ファイルが空でないか確認
+                                    if content_length == 0:
+                                        logger.error(f"Firebase Storageから取得したファイルが空です: {file_url}")
+                                        continue
+                                    
+                                    # Zipファイルに追加
                                     zip_file.writestr(file_name, pdf_content)
-                                    logger.info(f"プロキシ経由でファイル取得成功: {file_name}")
+                                    logger.info(f"ZIPファイルに追加しました: {file_name}")
                                 else:
-                                    logger.error(f"プロキシ経由でのダウンロードエラー: ステータスコード={response.status_code}")
+                                    # Firebase SDKでの取得に失敗した場合のエラーログ
+                                    logger.warning(f"Firebase SDKでのファイル取得に失敗: {file_url}")
+                                    
+                                    # HTTPリクエストで代替試行（最後の手段）
+                                    try:
+                                        # aiohttpをインポート
+                                        import aiohttp
+                                        
+                                        logger.info(f"HTTPリクエストでの取得を試行: {file_url}")
+                                        headers = {'User-Agent': 'BulkDownloadSystem/1.0'}
+                                        
+                                        # ClientSessionを作成
+                                        async with aiohttp.ClientSession() as session:
+                                            async with session.get(file_url, timeout=aiohttp.ClientTimeout(total=20), headers=headers) as response:
+                                                if response.status == 200:
+                                                    pdf_content = await response.read()
+                                                    content_length = len(pdf_content)
+                                                    logger.info(f"HTTP経由でファイル取得成功: {file_name}, サイズ={content_length}バイト")
+                                                    
+                                                    # ファイルが空でないか確認
+                                                    if content_length == 0:
+                                                        logger.error(f"HTTPで取得したファイルが空です: {file_url}")
+                                                        continue
+                                                    
+                                                    # Zipファイルに追加
+                                                    zip_file.writestr(file_name, pdf_content)
+                                                    logger.info(f"ZIPファイルに追加しました: {file_name}")
+                                                else:
+                                                    error_text = await response.text()
+                                                    logger.error(f"HTTP取得失敗: ステータス={response.status}, URL={file_url}, レスポンス={error_text[:100]}")
+                                    except Exception as http_error:
+                                        logger.error(f"HTTP取得エラー: {str(http_error)}")
                             except Exception as e:
-                                logger.error(f"プロキシリクエストエラー: {str(e)}")
+                                logger.error(f"ファイル取得エラー: {str(e)}, URL={file_url}")
                         
-                        # ローカルファイルの場合
-                        elif "/pdf/uploads/" in file_url or "/uploads/" in file_url:
-                            # URLからファイル名を抽出
-                            url_file_name = file_url.split("/")[-1]
-                            file_path = Path("./uploads") / url_file_name
-                            
-                            if file_path.exists():
-                                with open(file_path, "rb") as f:
-                                    pdf_content = f.read()
-                                    zip_file.writestr(file_name, pdf_content)
-                                    logger.info(f"ローカルファイルからファイル取得成功: {file_name}")
-                            else:
-                                # ファイルが存在しない場合はAPIエンドポイントから取得を試みる
-                                local_url = f"{API_URL}/pdf/uploads/{url_file_name}" if API_URL else f"http://localhost:8000/pdf/uploads/{url_file_name}"
-                                response = requests.get(local_url, timeout=15)
-                                if response.status_code == 200:
-                                    pdf_content = response.content
-                                    zip_file.writestr(file_name, pdf_content)
-                                    logger.info(f"ローカルAPIからファイル取得成功: {file_name}")
-                                else:
-                                    logger.error(f"ローカルファイルが見つかりません: {file_path}")
-                        
-                        # その他の外部URLの場合
+                        # その他のURL形式
                         else:
-                            response = requests.get(file_url, timeout=15)
-                            if response.status_code == 200:
-                                pdf_content = response.content
-                                zip_file.writestr(file_name, pdf_content)
-                                logger.info(f"外部URLからファイル取得成功: {file_name}")
-                            else:
-                                logger.error(f"外部URLからのダウンロードエラー: {response.status_code} - {file_url}")
-                        
-                    except requests.exceptions.Timeout:
-                        logger.error(f"ファイル取得タイムアウト: {file_url}")
+                            logger.error(f"未サポートのURL形式: {file_url}")
                     except Exception as e:
-                        logger.error(f"ファイル取得エラー: {file_url} - {str(e)}")
-        
-        # 多数のファイルの場合は非同期処理を使用
-        else:
-            # 非同期ダウンロード用にaiohttpをインポート
-            import aiohttp
-            import asyncio
-            
-            # ZIPファイルを作成
-            zip_buffer = io.BytesIO()
-            
-            # ファイルの非同期ダウンロード関数
-            async def download_file(session, pdf):
-                file_url = pdf["file_url"]
-                file_name = pdf["file_name"]
-                pdf_content = None
-                
-                try:
-                    logger.info(f"ファイルダウンロード開始: {file_url}")
-                    
-                    # まずローカルファイルを探す - どのURLタイプでも最初に試みる
-                    upload_dir = Path("./uploads")
-                    local_file_found = False
-                    
-                    # URLからファイル名を抽出
-                    if "firebasestorage.googleapis.com" in file_url:
-                        # Firebaseストレージの場合は特別な処理
-                        filename_parts = file_url.split('/')[-1].split('?')[0].split('_', 1)
-                        if len(filename_parts) > 1:
-                            # UUIDとファイル名の構成になっている場合
-                            extracted_filename = filename_parts[1]
-                        else:
-                            # 構成が異なる場合はそのまま使用
-                            extracted_filename = filename_parts[0]
-                        url_file_name = extracted_filename
-                    else:
-                        # 通常のURLの場合は最後のパスコンポーネントを使用
-                        url_file_name = file_url.split('/')[-1]
-                        if '?' in url_file_name:
-                            url_file_name = url_file_name.split('?')[0]
-                    
-                    # 可能性のあるローカルファイル名のパターンをいくつか試す
-                    possible_filenames = [
-                        url_file_name,                     # URLから抽出したファイル名
-                        f"*_{file_name}",                  # UUID_ファイル名パターン
-                        f"*{file_name}",                   # ファイル名を含むパターン
-                        file_name                          # 単純なファイル名
-                    ]
-                    
-                    for pattern in possible_filenames:
-                        matching_files = list(upload_dir.glob(pattern))
-                        if matching_files:
-                            local_file_path = matching_files[0]  # 最初に見つかったファイルを使用
-                            logger.info(f"ローカルファイルが見つかりました: {local_file_path}")
-                            
-                            # ファイルを読み込んでZIPに追加
-                            with open(local_file_path, "rb") as f:
-                                pdf_content = f.read()
-                                zip_file.writestr(file_name, pdf_content)
-                                logger.info(f"ローカルファイルからファイル取得成功: {file_name}")
-                                local_file_found = True
-                                break
-                    
-                    # ローカルファイルが見つからない場合は元の処理を続行
-                    if local_file_found:
-                        return {"name": file_name, "content": pdf_content}
-                    
-                    # Firebase Storage URLの場合
-                    if "firebasestorage.googleapis.com" in file_url:
-                        # タイムアウトを10秒に設定
-                        async with session.get(file_url, timeout=aiohttp.ClientTimeout(total=10)) as response:
-                            if response.status == 200:
-                                pdf_content = await response.read()
-                                logger.info(f"Firebase Storageからファイル取得成功: {file_name}")
-                            else:
-                                logger.error(f"Firebase Storageからのダウンロードエラー: {response.status}")
-                    
-                    # ローカルファイルの場合
-                    elif "/pdf/uploads/" in file_url or "/uploads/" in file_url:
-                        # URLからファイル名を抽出
-                        url_file_name = file_url.split("/")[-1]
-                        file_path = Path("./uploads") / url_file_name
-                        
-                        if file_path.exists():
-                            with open(file_path, "rb") as f:
-                                pdf_content = f.read()
-                                zip_file.writestr(file_name, pdf_content)
-                                logger.info(f"ローカルファイルからファイル取得成功: {file_name}")
-                        else:
-                            # ファイルが存在しない場合はAPIエンドポイントから取得を試みる
-                            local_url = f"{API_URL}/pdf/uploads/{url_file_name}" if API_URL else f"http://localhost:8000/pdf/uploads/{url_file_name}"
-                            async with session.get(local_url, timeout=aiohttp.ClientTimeout(total=10)) as response:
-                                if response.status == 200:
-                                    pdf_content = await response.read()
-                                    zip_file.writestr(file_name, pdf_content)
-                                    logger.info(f"ローカルAPIからファイル取得成功: {file_name}")
-                                else:
-                                    logger.error(f"ローカルファイルが見つかりません: {file_path}")
-                    
-                    # その他の外部URLの場合
-                    else:
-                        async with session.get(file_url, timeout=aiohttp.ClientTimeout(total=10)) as response:
-                            if response.status == 200:
-                                pdf_content = await response.read()
-                                zip_file.writestr(file_name, pdf_content)
-                                logger.info(f"外部URLからファイル取得成功: {file_name}")
-                            else:
-                                logger.error(f"外部URLからのダウンロードエラー: {response.status} - {file_url}")
-                    
-                    return {"name": file_name, "content": pdf_content}
-                
-                except asyncio.TimeoutError:
-                    logger.error(f"非同期ダウンロードタイムアウト: {file_url}")
-                    return {"name": file_name, "content": None, "error": "タイムアウト"}
-                except Exception as e:
-                    logger.error(f"ファイル取得エラー: {file_url} - {str(e)}")
-                    return {"name": file_name, "content": None, "error": str(e)}
-            
-            # 非同期ダウンロード実行
-            async def download_all_files():
-                # タイムアウト設定を短く（全体で30秒）
-                timeout = aiohttp.ClientTimeout(total=30)
-                async with aiohttp.ClientSession(timeout=timeout) as session:
-                    # 最大10の並列接続に制限（サーバー負荷考慮）
-                    semaphore = asyncio.Semaphore(10)
-                    
-                    async def download_with_semaphore(pdf):
-                        async with semaphore:
-                            return await download_file(session, pdf)
-                    
-                    # すべてのファイルを並列ダウンロード
-                    tasks = [download_with_semaphore(pdf) for pdf in pdfs]
-                    return await asyncio.gather(*tasks)
-            
-            # 非同期ダウンロードを実行
-            downloaded_files = await download_all_files()
-            
-            # ダウンロードしたファイルをZIPに追加（圧縮レベルを0に設定して高速化）
-            with zipfile.ZipFile(zip_buffer, "w", compression=zipfile.ZIP_STORED) as zip_file:
-                for file_data in downloaded_files:
-                    if file_data["content"]:
-                        zip_file.writestr(file_data["name"], file_data["content"])
-                        logger.info(f"ZIPに追加: {file_data['name']}")
-                    else:
-                        logger.warning(f"ZIPに追加できないファイル: {file_data['name']} - コンテンツがありません")
-        
+                        logger.error(f"ファイルダウンロード中にエラーが発生しました: {str(e)}")
+
         # ZIPファイルをダウンロード
         zip_buffer.seek(0)
         
@@ -687,8 +554,8 @@ async def download_pdfs_as_zip(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"ZIP生成エラー: {str(e)}")
-        raise HTTPException(status_code=500, detail=f"ZIPファイル生成中にエラーが発生しました: {str(e)}")
+        logger.error(f"プロキシエンドポイント実行エラー: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"プロキシ処理中にエラーが発生しました")
 
 # アップロードされたファイルを提供するエンドポイント
 @router.get("/pdf/uploads/{file_name}")
@@ -739,9 +606,8 @@ async def list_pdfs_by_group(group_id: str, current_user: User = Depends(get_cur
         for pdf_id in pdf_ids:
             pdf = firebase_manager.get_document("pdfs", pdf_id)
             if pdf:
-                # 権限チェック: 管理者または同じ顧客のユーザーのみアクセス可能
-                if current_user.role == UserRole.ADMIN or pdf.get("customer_id") == current_user.customer_id:
-                    pdfs.append({"id": pdf_id, **pdf})
+                # 権限チェックを削除し、すべてのPDFにアクセスできるように修正
+                pdfs.append({"id": pdf_id, **pdf})
                 
         return pdfs
     except Exception as e:
@@ -869,296 +735,80 @@ async def proxy_download(file_id: str, current_user: User = Depends(get_current_
         
         logger.info(f"プロキシ: ファイル取得開始 - URL={file_url}")
         
-        # 少ないファイル数の場合は、非同期でなく直接処理（オーバーヘッド削減）
-        if pdf_count <= 3:
-            # ZIPファイルを作成（圧縮レベルを0に設定して高速化）
-            zip_buffer = io.BytesIO()
-            with zipfile.ZipFile(zip_buffer, "w", compression=zipfile.ZIP_STORED) as zip_file:
-                for pdf in pdfs:
-                    file_url = pdf["file_url"]
-                    file_name = pdf["file_name"]
-                    
-                    try:
-                        logger.info(f"ファイルダウンロード開始: {file_url}")
-                        
-                        # まずローカルファイルを探す - どのURLタイプでも最初に試みる
-                        upload_dir = Path("./uploads")
-                        local_file_found = False
-                        
-                        # URLからファイル名を抽出
-                        if "firebasestorage.googleapis.com" in file_url:
-                            # Firebaseストレージの場合は特別な処理
-                            filename_parts = file_url.split('/')[-1].split('?')[0].split('_', 1)
-                            if len(filename_parts) > 1:
-                                # UUIDとファイル名の構成になっている場合
-                                extracted_filename = filename_parts[1]
-                            else:
-                                # 構成が異なる場合はそのまま使用
-                                extracted_filename = filename_parts[0]
-                            url_file_name = extracted_filename
-                        else:
-                            # 通常のURLの場合は最後のパスコンポーネントを使用
-                            url_file_name = file_url.split('/')[-1]
-                            if '?' in url_file_name:
-                                url_file_name = url_file_name.split('?')[0]
-                        
-                        # 可能性のあるローカルファイル名のパターンをいくつか試す
-                        possible_filenames = [
-                            url_file_name,                     # URLから抽出したファイル名
-                            f"*_{file_name}",                  # UUID_ファイル名パターン
-                            f"*{file_name}",                   # ファイル名を含むパターン
-                            file_name                          # 単純なファイル名
-                        ]
-                        
-                        for pattern in possible_filenames:
-                            matching_files = list(upload_dir.glob(pattern))
-                            if matching_files:
-                                local_file_path = matching_files[0]  # 最初に見つかったファイルを使用
-                                logger.info(f"ローカルファイルが見つかりました: {local_file_path}")
-                                
-                                # ファイルを読み込んでZIPに追加
-                                with open(local_file_path, "rb") as f:
-                                    pdf_content = f.read()
-                                    zip_file.writestr(file_name, pdf_content)
-                                    logger.info(f"ローカルファイルからファイル取得成功: {file_name}")
-                                    local_file_found = True
-                                    break
-                        
-                        # ローカルファイルが見つからない場合は元の処理を続行
-                        if local_file_found:
-                            continue
-                        
-                        # Firebase Storage URLの場合
-                        if "firebasestorage.googleapis.com" in file_url:
-                            try:
-                                logger.info(f"Firebase Storage URL ({file_url}) のプロキシ経由ダウンロード試行")
-                                # ローカルAPIを使ってプロキシ経由でダウンロード
-                                api_url = f"{API_URL or 'http://localhost:8000'}/pdf/proxy/{pdf['id']}"
-                                response = requests.get(
-                                    api_url, 
-                                    timeout=20,
-                                    headers={
-                                        'Authorization': f'Bearer {token}' if token else ''
-                                    }
-                                )
-                                if response.status_code == 200:
-                                    pdf_content = response.content
-                                    zip_file.writestr(file_name, pdf_content)
-                                    logger.info(f"プロキシ経由でファイル取得成功: {file_name}")
-                                else:
-                                    logger.error(f"プロキシ経由でのダウンロードエラー: ステータスコード={response.status_code}")
-                            except Exception as e:
-                                logger.error(f"プロキシリクエストエラー: {str(e)}")
-                        
-                        # ローカルファイルの場合
-                        elif "/pdf/uploads/" in file_url or "/uploads/" in file_url:
-                            # URLからファイル名を抽出
-                            url_file_name = file_url.split("/")[-1]
-                            file_path = Path("./uploads") / url_file_name
-                            
-                            if file_path.exists():
-                                with open(file_path, "rb") as f:
-                                    pdf_content = f.read()
-                                    zip_file.writestr(file_name, pdf_content)
-                                    logger.info(f"ローカルファイルからファイル取得成功: {file_name}")
-                            else:
-                                # ファイルが存在しない場合はAPIエンドポイントから取得を試みる
-                                local_url = f"{API_URL}/pdf/uploads/{url_file_name}" if API_URL else f"http://localhost:8000/pdf/uploads/{url_file_name}"
-                                response = requests.get(local_url, timeout=15)
-                                if response.status_code == 200:
-                                    pdf_content = response.content
-                                    zip_file.writestr(file_name, pdf_content)
-                                    logger.info(f"ローカルAPIからファイル取得成功: {file_name}")
-                                else:
-                                    logger.error(f"ローカルファイルが見つかりません: {file_path}")
-                        
-                        # その他の外部URLの場合
-                        else:
-                            response = requests.get(file_url, timeout=15)
-                            if response.status_code == 200:
-                                pdf_content = response.content
-                                zip_file.writestr(file_name, pdf_content)
-                                logger.info(f"外部URLからファイル取得成功: {file_name}")
-                            else:
-                                logger.error(f"外部URLからのダウンロードエラー: {response.status_code} - {file_url}")
-                        
-                    except requests.exceptions.Timeout:
-                        logger.error(f"ファイル取得タイムアウト: {file_url}")
-                    except Exception as e:
-                        logger.error(f"ファイル取得エラー: {file_url} - {str(e)}")
+        # Firebase Storageの場合はSDKを使用して直接ダウンロード
+        if "firebasestorage.googleapis.com" in file_url or "storage.googleapis.com" in file_url:
+            try:
+                logger.info(f"Firebase SDKを使用してファイル取得: {file_url}")
+                content = firebase_manager.download_file(file_url)
+                
+                if not content:
+                    logger.error(f"Firebase SDKでファイル取得失敗: {file_url}")
+                    raise HTTPException(status_code=404, detail="ファイルの取得に失敗しました")
+                
+                logger.info(f"ファイル取得成功: {file_name}, サイズ={len(content)}バイト")
+                
+                return StreamingResponse(
+                    io.BytesIO(content),
+                    media_type="application/pdf",
+                    headers={"Content-Disposition": f"attachment; filename={file_name}"}
+                )
+            except Exception as e:
+                logger.error(f"Firebase ファイル取得エラー: {str(e)}")
+                raise HTTPException(status_code=500, detail=f"ファイル取得中にエラーが発生しました: {str(e)}")
         
-        # 多数のファイルの場合は非同期処理を使用
+        # ローカルファイルの確認
+        elif "/uploads/" in file_url or "/pdf/uploads/" in file_url:
+            try:
+                # URLからファイル名を抽出
+                filename = file_url.split("/")[-1]
+                upload_dir = Path("./uploads")
+                file_path = upload_dir / filename
+                
+                if not file_path.exists():
+                    logger.error(f"ローカルファイルが見つかりません: {file_path}")
+                    raise HTTPException(status_code=404, detail="ファイルが見つかりません")
+                
+                logger.info(f"ローカルファイルを返却: {file_path}")
+                return FileResponse(
+                    str(file_path),
+                    media_type="application/pdf",
+                    filename=file_name
+                )
+            except HTTPException:
+                raise
+            except Exception as e:
+                logger.error(f"ローカルファイル取得エラー: {str(e)}")
+                raise HTTPException(status_code=500, detail=f"ファイル取得中にエラーが発生しました: {str(e)}")
+        
+        # その他のURL形式（例: 直接HTTPアクセス可能なURL）
         else:
-            # 非同期ダウンロード用にaiohttpをインポート
-            import aiohttp
-            import asyncio
-            
-            # ZIPファイルを作成
-            zip_buffer = io.BytesIO()
-            
-            # ファイルの非同期ダウンロード関数
-            async def download_file(session, pdf):
-                file_url = pdf["file_url"]
-                file_name = pdf["file_name"]
-                pdf_content = None
+            try:
+                logger.info(f"外部URLからファイル取得: {file_url}")
+                response = requests.get(file_url, timeout=10)
                 
-                try:
-                    logger.info(f"ファイルダウンロード開始: {file_url}")
-                    
-                    # まずローカルファイルを探す - どのURLタイプでも最初に試みる
-                    upload_dir = Path("./uploads")
-                    local_file_found = False
-                    
-                    # URLからファイル名を抽出
-                    if "firebasestorage.googleapis.com" in file_url:
-                        # Firebaseストレージの場合は特別な処理
-                        filename_parts = file_url.split('/')[-1].split('?')[0].split('_', 1)
-                        if len(filename_parts) > 1:
-                            # UUIDとファイル名の構成になっている場合
-                            extracted_filename = filename_parts[1]
-                        else:
-                            # 構成が異なる場合はそのまま使用
-                            extracted_filename = filename_parts[0]
-                        url_file_name = extracted_filename
-                    else:
-                        # 通常のURLの場合は最後のパスコンポーネントを使用
-                        url_file_name = file_url.split('/')[-1]
-                        if '?' in url_file_name:
-                            url_file_name = url_file_name.split('?')[0]
-                    
-                    # 可能性のあるローカルファイル名のパターンをいくつか試す
-                    possible_filenames = [
-                        url_file_name,                     # URLから抽出したファイル名
-                        f"*_{file_name}",                  # UUID_ファイル名パターン
-                        f"*{file_name}",                   # ファイル名を含むパターン
-                        file_name                          # 単純なファイル名
-                    ]
-                    
-                    for pattern in possible_filenames:
-                        matching_files = list(upload_dir.glob(pattern))
-                        if matching_files:
-                            local_file_path = matching_files[0]  # 最初に見つかったファイルを使用
-                            logger.info(f"ローカルファイルが見つかりました: {local_file_path}")
-                            
-                            # ファイルを読み込んでZIPに追加
-                            with open(local_file_path, "rb") as f:
-                                pdf_content = f.read()
-                                zip_file.writestr(file_name, pdf_content)
-                                logger.info(f"ローカルファイルからファイル取得成功: {file_name}")
-                                local_file_found = True
-                                break
-                    
-                    # ローカルファイルが見つからない場合は元の処理を続行
-                    if local_file_found:
-                        return {"name": file_name, "content": pdf_content}
-                    
-                    # Firebase Storage URLの場合
-                    if "firebasestorage.googleapis.com" in file_url:
-                        # タイムアウトを10秒に設定
-                        async with session.get(file_url, timeout=aiohttp.ClientTimeout(total=10)) as response:
-                            if response.status == 200:
-                                pdf_content = await response.read()
-                                logger.info(f"Firebase Storageからファイル取得成功: {file_name}")
-                            else:
-                                logger.error(f"Firebase Storageからのダウンロードエラー: {response.status}")
-                    
-                    # ローカルファイルの場合
-                    elif "/pdf/uploads/" in file_url or "/uploads/" in file_url:
-                        # URLからファイル名を抽出
-                        url_file_name = file_url.split("/")[-1]
-                        file_path = Path("./uploads") / url_file_name
-                        
-                        if file_path.exists():
-                            with open(file_path, "rb") as f:
-                                pdf_content = f.read()
-                                zip_file.writestr(file_name, pdf_content)
-                                logger.info(f"ローカルファイルからファイル取得成功: {file_name}")
-                        else:
-                            # ファイルが存在しない場合はAPIエンドポイントから取得を試みる
-                            local_url = f"{API_URL}/pdf/uploads/{url_file_name}" if API_URL else f"http://localhost:8000/pdf/uploads/{url_file_name}"
-                            async with session.get(local_url, timeout=aiohttp.ClientTimeout(total=10)) as response:
-                                if response.status == 200:
-                                    pdf_content = await response.read()
-                                    zip_file.writestr(file_name, pdf_content)
-                                    logger.info(f"ローカルAPIからファイル取得成功: {file_name}")
-                                else:
-                                    logger.error(f"ローカルファイルが見つかりません: {file_path}")
-                    
-                    # その他の外部URLの場合
-                    else:
-                        async with session.get(file_url, timeout=aiohttp.ClientTimeout(total=10)) as response:
-                            if response.status == 200:
-                                pdf_content = await response.read()
-                                zip_file.writestr(file_name, pdf_content)
-                                logger.info(f"外部URLからファイル取得成功: {file_name}")
-                            else:
-                                logger.error(f"外部URLからのダウンロードエラー: {response.status} - {file_url}")
-                    
-                    return {"name": file_name, "content": pdf_content}
+                if response.status_code != 200:
+                    logger.error(f"外部ファイル取得失敗: ステータス={response.status_code}, URL={file_url}")
+                    raise HTTPException(status_code=response.status_code, detail="外部ファイルの取得に失敗しました")
                 
-                except asyncio.TimeoutError:
-                    logger.error(f"非同期ダウンロードタイムアウト: {file_url}")
-                    return {"name": file_name, "content": None, "error": "タイムアウト"}
-                except Exception as e:
-                    logger.error(f"ファイル取得エラー: {file_url} - {str(e)}")
-                    return {"name": file_name, "content": None, "error": str(e)}
-            
-            # 非同期ダウンロード実行
-            async def download_all_files():
-                # タイムアウト設定を短く（全体で30秒）
-                timeout = aiohttp.ClientTimeout(total=30)
-                async with aiohttp.ClientSession(timeout=timeout) as session:
-                    # 最大10の並列接続に制限（サーバー負荷考慮）
-                    semaphore = asyncio.Semaphore(10)
-                    
-                    async def download_with_semaphore(pdf):
-                        async with semaphore:
-                            return await download_file(session, pdf)
-                    
-                    # すべてのファイルを並列ダウンロード
-                    tasks = [download_with_semaphore(pdf) for pdf in pdfs]
-                    return await asyncio.gather(*tasks)
-            
-            # 非同期ダウンロードを実行
-            downloaded_files = await download_all_files()
-            
-            # ダウンロードしたファイルをZIPに追加（圧縮レベルを0に設定して高速化）
-            with zipfile.ZipFile(zip_buffer, "w", compression=zipfile.ZIP_STORED) as zip_file:
-                for file_data in downloaded_files:
-                    if file_data["content"]:
-                        zip_file.writestr(file_data["name"], file_data["content"])
-                        logger.info(f"ZIPに追加: {file_data['name']}")
-                    else:
-                        logger.warning(f"ZIPに追加できないファイル: {file_data['name']} - コンテンツがありません")
-        
-        # ZIPファイルをダウンロード
-        zip_buffer.seek(0)
-        
-        # ファイル名を安全に処理（日本語文字などを含む場合の対応）
-        group_name = group.get("group_name", "documents") if group else "documents"
-        
-        # 安全なファイル名を生成（ASCIIのみに制限）
-        import re
-        # 非ASCII文字をすべて'_'に置換
-        safe_name = re.sub(r'[^\x00-\x7F]', '_', group_name)
-        # 残りの特殊文字も置換
-        safe_name = re.sub(r'[^\w\-\.]', '_', safe_name)
-        if not safe_name or safe_name == '_':
-            safe_name = f"documents_{group_id[:8]}"
-        filename = f"{safe_name}.zip"
-        
-        logger.info(f"ZIPファイル名: {filename}")
-        
-        return StreamingResponse(
-            zip_buffer, 
-            media_type="application/zip",
-            headers={"Content-Disposition": f"attachment; filename={filename}"}
-        )
+                content = response.content
+                logger.info(f"外部ファイル取得成功: {file_name}, サイズ={len(content)}バイト")
+                
+                return StreamingResponse(
+                    io.BytesIO(content),
+                    media_type="application/pdf",
+                    headers={"Content-Disposition": f"attachment; filename={file_name}"}
+                )
+            except HTTPException:
+                raise
+            except Exception as e:
+                logger.error(f"外部ファイル取得エラー: {str(e)}")
+                raise HTTPException(status_code=500, detail=f"ファイル取得中にエラーが発生しました: {str(e)}")
+    
     except HTTPException:
         raise
     except Exception as e:
         logger.error(f"プロキシエンドポイント実行エラー: {str(e)}")
-        raise HTTPException(status_code=500, detail=f"プロキシ処理中にエラーが発生しました")
+        raise HTTPException(status_code=500, detail=f"プロキシ処理中にエラーが発生しました: {str(e)}")
 
 @router.get("/pdf/debug-group-status/{group_id}")
 async def debug_group_status(group_id: str, current_user: User = Depends(get_current_user)):
@@ -1186,7 +836,7 @@ async def debug_group_status(group_id: str, current_user: User = Depends(get_cur
                 "group": group
             }
             
-        # 関連するPDF IDを収集（重複排除）
+        # 関連するPDF IDを収集（重複を排除）
         pdf_ids = list(set([relation["pdf_id"] for relation in relations]))
         
         # 各PDFの状態を確認
