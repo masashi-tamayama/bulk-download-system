@@ -8,6 +8,7 @@ import { useRouter } from 'next/navigation';
 import { Customer, PDF, PDFGroup } from '@/types';
 import Link from 'next/link';
 import DisplayID from '@/components/DisplayID';
+import { useFirebaseStorage } from '@/components/FirebaseStorage';
 
 export default function UploadPage() {
   const { currentUser } = useAuth();
@@ -24,6 +25,7 @@ export default function UploadPage() {
   const [loadingPdfs, setLoadingPdfs] = useState(true);
   const [loadingGroups, setLoadingGroups] = useState(true); // グループロード状態を追加
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const { uploadFile } = useFirebaseStorage();
 
   // 顧客一覧を取得
   useEffect(() => {
@@ -146,9 +148,18 @@ export default function UploadPage() {
     
     try {
       setIsUploading(true);
-      // 現在のユーザーIDをアップロード者IDとして送信
-      const userId = currentUser?.uid;
-      await pdfApi.upload(file, customerId, groupId || undefined, userId);
+      setMessage({
+        text: 'アップロード中...',
+        type: 'info'
+      });
+      
+      // アップロード処理（バックエンドAPIを使用）
+      const response = await pdfApi.upload(
+        file, 
+        customerId,
+        groupId || undefined,
+        currentUser?.uid
+      );
       
       const successMessage = groupId 
         ? `${file.name} がアップロードされ、グループに関連付けられました`
@@ -159,7 +170,6 @@ export default function UploadPage() {
         type: 'success'
       });
       
-      // フォームをリセット
       setFile(null);
       setGroupId('');
       if (fileInputRef.current) {

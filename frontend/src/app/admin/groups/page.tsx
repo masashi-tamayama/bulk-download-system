@@ -5,12 +5,17 @@ import { pdfApi } from '@/lib/api';
 import { PDFGroup } from '@/types';
 import Link from 'next/link';
 import DisplayID from '@/components/DisplayID';
+import { userApi } from '@/lib/api';
+import { Customer } from '@/types';
 
 export default function GroupsPage() {
   const [groups, setGroups] = useState<PDFGroup[]>([]);
   const [loading, setLoading] = useState(true);
   const [newGroupName, setNewGroupName] = useState('');
   const [tags, setTags] = useState('');
+  const [customerId, setCustomerId] = useState('');
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [loadingCustomers, setLoadingCustomers] = useState(false);
   const [message, setMessage] = useState({ text: '', type: '' });
   const [isCreating, setIsCreating] = useState(false);
   const [copiedLink, setCopiedLink] = useState<string | null>(null);
@@ -32,9 +37,32 @@ export default function GroupsPage() {
     }
   };
 
+  // 顧客一覧を取得
+  const fetchCustomers = async () => {
+    try {
+      setLoadingCustomers(true);
+      const data = await userApi.listCustomers();
+      setCustomers(data);
+      // デフォルトで最初の顧客を選択
+      if (data.length > 0 && !customerId) {
+        setCustomerId(data[0].id);
+      }
+    } catch (error) {
+      console.error('顧客データ取得エラー:', error);
+      setMessage({
+        text: '顧客情報の取得中にエラーが発生しました。',
+        type: 'error'
+      });
+    } finally {
+      setLoadingCustomers(false);
+    }
+  };
+
   // 初回読み込み時にグループ一覧を取得
   useEffect(() => {
     fetchGroups();
+    // 顧客一覧も取得
+    fetchCustomers();
   }, []);
 
   // グループ作成処理
@@ -48,6 +76,14 @@ export default function GroupsPage() {
       });
       return;
     }
+
+    if (!customerId) {
+      setMessage({
+        text: '顧客を選択してください。',
+        type: 'error'
+      });
+      return;
+    }
     
     try {
       setIsCreating(true);
@@ -57,7 +93,7 @@ export default function GroupsPage() {
         .filter(tag => tag.trim() !== '')
         .map(tag => tag.trim());
       
-      await pdfApi.createGroup(newGroupName, tagList);
+      await pdfApi.createGroup(newGroupName, tagList, customerId);
       
       setMessage({
         text: `グループ "${newGroupName}" が作成されました`,
@@ -67,6 +103,7 @@ export default function GroupsPage() {
       // フォームをリセット
       setNewGroupName('');
       setTags('');
+      // 顧客IDはリセットしない（連続して同じ顧客のグループを作成しやすいように）
       
       // グループ一覧を更新
       fetchGroups();
@@ -132,7 +169,7 @@ export default function GroupsPage() {
         <form onSubmit={handleCreateGroup}>
           <div className="mb-4">
             <label htmlFor="groupName" className="block text-sm font-medium text-gray-700 mb-1">
-              グループ名
+              グループ名 <span className="text-red-500">*</span>
             </label>
             <input
               type="text"
@@ -142,6 +179,30 @@ export default function GroupsPage() {
               className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
               required
             />
+          </div>
+          
+          <div className="mb-4">
+            <label htmlFor="customerId" className="block text-sm font-medium text-gray-700 mb-1">
+              顧客 <span className="text-red-500">*</span>
+            </label>
+            {loadingCustomers ? (
+              <p className="text-sm text-gray-500">顧客データを読み込み中...</p>
+            ) : (
+              <select
+                id="customerId"
+                value={customerId}
+                onChange={(e) => setCustomerId(e.target.value)}
+                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                required
+              >
+                <option value="">顧客を選択してください</option>
+                {customers.map((customer) => (
+                  <option key={customer.id} value={customer.id}>
+                    {customer.company} (ID: {customer.id})
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
           
           <div className="mb-6">
